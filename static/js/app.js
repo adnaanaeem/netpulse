@@ -6,7 +6,7 @@ const j = (url, body) => fetch(url, body ? { method: "POST", headers: { "Content
 const mbps = b => { const m = b * 8 / 1e6; return m >= 1 ? m.toFixed(1) + " Mbps" : (m * 1000).toFixed(0) + " kbps"; };
 const ago = s => { s = Math.max(0, Math.round(s)); return s < 60 ? s + "s" : s < 3600 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h"; };
 const hhmm = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-let editMode = false;
+let editMode = false, editMac = null;
 
 function fill(ul, rows) { ul.replaceChildren(...rows); if (!rows.length) ul.append(el("li", "Nothing yet", "note")); }
 
@@ -48,7 +48,7 @@ async function tickConns() {
 }
 
 async function tickDevices() {
-  if (editMode && document.activeElement?.classList.contains("rn")) return; // do not clobber typing
+  if (document.activeElement?.classList.contains("rn")) return; // do not clobber typing
   try {
     const d = await j("/api/devices"), now = Date.now() / 1000;
     const rank = x => x.trusted === -1 ? 0 : x.trusted === 0 ? 1 : 2; // unwanted first, then to-review, then mine
@@ -58,16 +58,23 @@ async function tickDevices() {
     fill($("devices"), d.map(x => {
       const li = el("li"), left = el("span"), online = now - x.last_seen < 150;
       left.style.display = "block";
-      if (editMode) {
-        const i = el("input", null, "rn"); i.value = x.custom_name || ""; i.placeholder = x.router_name || x.name || "Unknown";
-        i.onchange = async () => { await j(`/api/devices/${x.mac}/rename`, { name: i.value }); tickDevices(); }; left.append(i);
+      if (editMode || editMac === x.mac) {
+        const i = el("input", null, "rn"); i.value = x.custom_name || ""; i.placeholder = x.router_name || x.name || "Unknown"; i.maxLength = 40;
+        const done = () => { editMac = null; setTimeout(tickDevices, 0); };
+        i.onchange = async () => { await j(`/api/devices/${x.mac}/rename`, { name: i.value }); done(); };
+        i.onkeydown = e => { if (e.key === "Escape") { i.value = x.custom_name || ""; i.blur(); done(); } else if (e.key === "Enter") i.blur(); };
+        i.onblur = () => setTimeout(() => { if (editMac === x.mac) done(); }, 200);
+        left.append(i); if (editMac === x.mac) setTimeout(() => i.focus(), 0);
       } else left.append(el("span", (online ? "● " : "○ "), online ? "ok" : "note"), el("span", x.custom_name || x.router_name || x.name || "Unknown device", "nm"));
+      const priv = /^.[26ae]/i.test(x.mac);
       left.append(el("small", `  ${x.ip}${x.link ? " · " + x.link : ""}${x.rssi != null ? " · " + x.rssi + " dBm" : ""}`));
+      left.append(el("small", `MAC ${x.mac.toUpperCase().replaceAll("-", ":")}${priv ? " (private Wi-Fi address)" : ""}`, "kind nm mono"));
       const detail = [x.kind && x.kind !== "Unknown" ? x.kind : null, x.vendor, x.model].filter(Boolean).join(" · ");
       left.append(el("span", detail || "Type unknown (device doesn't announce itself)", "kind nm"));
       const act = el("span", null, "acts"), set = v => async () => { await j(`/api/devices/${x.mac}/verdict`, { verdict: v }); tickDevices(); };
       const btn = (label, v, cls) => { const t = el("span", label, "tag " + cls + (x.trusted === (v === "mine" ? 1 : -1) ? " on" : "")); t.onclick = set(x.trusted === (v === "mine" ? 1 : -1) ? "unreviewed" : v); return t; };
-      act.append(btn("Mine", "mine", "t"), btn("Not mine", "not_mine", "x"));
+      const rn = el("span", "Rename", "tag"); rn.onclick = () => { editMac = x.mac; tickDevices(); };
+      act.append(btn("Mine", "mine", "t"), btn("Not mine", "not_mine", "x"), rn);
       if (x.trusted === -1) { const h = el("span", "Block…", "tag x"); h.onclick = () => showBlock(x); act.append(h); }
       li.append(left, act); return li;
     }));
