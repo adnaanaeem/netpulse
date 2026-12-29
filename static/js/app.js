@@ -6,7 +6,7 @@ const j = (url, body) => fetch(url, body ? { method: "POST", headers: { "Content
 const mbps = b => { const m = b * 8 / 1e6; return m >= 1 ? m.toFixed(1) + " Mbps" : (m * 1000).toFixed(0) + " kbps"; };
 const ago = s => { s = Math.max(0, Math.round(s)); return s < 60 ? s + "s" : s < 3600 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h"; };
 const hhmm = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-let editMode = false, editMac = null;
+let editMode = false, editMac = null, devFilter = localStorage.getItem("np-filter") || "all";
 
 function fill(ul, rows) { ul.replaceChildren(...rows); if (!rows.length) ul.append(el("li", "Nothing yet", "note")); }
 
@@ -57,7 +57,11 @@ async function tickDevices() {
     d.sort((a, b) => rank(a) - rank(b));
     const n = v => d.filter(x => x.trusted === v).length;
     $("verdicts").textContent = `${n(1)} mine · ${n(0)} to review · ${n(-1)} not mine`;
-    fill($("devices"), d.map(x => {
+    // Known = marked Mine; Unknown = still to review or marked Not mine
+    const known = d.filter(x => x.trusted === 1), cnt = { all: d.length, known: known.length, unknown: d.length - known.length };
+    document.querySelectorAll("#dfilter .cb").forEach(b => { b.classList.toggle("on", b.dataset.f === devFilter); b.textContent = `${b.dataset.f[0].toUpperCase()}${b.dataset.f.slice(1)} (${cnt[b.dataset.f]})`; });
+    const shown = d.filter(x => devFilter === "all" || (devFilter === "known") === (x.trusted === 1));
+    fill($("devices"), shown.map(x => {
       const li = el("li", null, x.trusted === -1 ? "v-bad" : x.trusted === 0 ? "v-unk" : ""), left = el("span"), online = now - x.last_seen < 150;
       left.style.display = "block";
       if (editMode || editMac === x.mac) {
@@ -197,3 +201,5 @@ const THEMES = ["emerald", "ocean", "amber", "violet"];
 const setTheme = t => { document.body.dataset.theme = t; localStorage.setItem("np-theme", t); $("b-colours").textContent = "Colours: " + t; };
 setTheme(THEMES.includes(localStorage.getItem("np-theme")) ? localStorage.getItem("np-theme") : "emerald");
 $("b-colours").onclick = () => setTheme(THEMES[(THEMES.indexOf(document.body.dataset.theme) + 1) % THEMES.length]);
+
+document.querySelectorAll("#dfilter .cb").forEach(b => b.onclick = () => { devFilter = b.dataset.f; localStorage.setItem("np-filter", devFilter); tickDevices(); });

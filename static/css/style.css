@@ -78,3 +78,5 @@ button.ex:hover{background:var(--btnh);color:var(--text)}
 .cb.x.on{background:#ff6b6b;color:#04110a;border-color:#ff6b6b}
 .acts{gap:6px;max-width:none;justify-content:flex-start;flex-basis:100%}
 button:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
+.seg{display:flex;gap:6px;margin:8px 0 4px;flex-wrap:wrap}
+.seg .cb.on{background:var(--glow);color:#04110a;border-color:var(--glow);font-weight:600}
