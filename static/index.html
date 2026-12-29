@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NetPulse</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="panel" data-p="internet">
+  <div id="clock" class="clock">--:--</div>
+  <div class="status"><div id="headline">Checking…</div><small id="subline"></small></div>
+  <div class="date"><div id="date"></div><small>Control room</small></div>
+  <button class="ex" data-ex="internet">Explain this</button>
+  <p class="exbox hidden"></p>
+</header>
+<main>
+  <section class="col">
+    <div class="panel" data-p="traffic"><h2>Traffic <small>this PC</small><button class="ex" data-ex="traffic">Explain this</button></h2>
+      <p class="exbox hidden"></p>
+      <div class="two"><div><small>Download</small><b id="dl" class="big">–</b></div><div><small>Upload</small><b id="ul" class="big up">–</b></div></div>
+      <canvas id="spark" width="300" height="50"></canvas></div>
+    <div class="panel" data-p="protection"><h2>Protection <small>this PC</small><button class="ex" data-ex="protection">Explain this</button></h2>
+      <p class="exbox hidden"></p><ul id="prot" class="list"></ul></div>
+    <div class="panel" data-p="ping"><h2>Ping <small id="pingnote"></small><button class="ex" data-ex="ping">Explain this</button></h2>
+      <p class="exbox hidden"></p><ul id="ping" class="list"></ul></div>
+    <div class="panel detail"><h2>Outage history</h2><ul id="outages" class="list"></ul></div>
+  </section>
+  <section class="col mid">
+    <div class="panel" data-p="map"><h2>Response time to the world <small>from this PC, approximate</small><button class="ex" data-ex="map">Explain this</button></h2>
+      <p class="exbox hidden"></p>
+      <svg id="map" viewBox="0 8 360 140" preserveAspectRatio="xMidYMid meet"></svg></div>
+    <div class="panel grow" data-p="programs"><h2>Programs online now <small id="pcount"></small><button class="ex" data-ex="programs">Explain this</button></h2>
+      <p class="exbox hidden"></p>
+      <ul id="groups" class="list"></ul>
+      <button id="rawbtn" class="link detail">Show details</button>
+      <table id="raw" class="hidden"><thead><tr><th>Program</th><th>PID</th><th>Remote</th><th>Port</th><th>State</th></tr></thead><tbody></tbody></table>
+      <p id="adminnote" class="note hidden">Some programs are hidden from a normal user. Run NetPulse as administrator to see their names.</p></div>
+  </section>
+  <section class="col">
+    <div class="panel" data-p="speed"><h2>Internet speed <button class="ex" data-ex="speed">Explain this</button></h2>
+      <p class="exbox hidden"></p>
+      <div class="two"><div><small>Download</small><b id="sdl" class="big">–</b></div><div><small>Upload</small><b id="sul" class="big up">–</b></div></div>
+      <small id="sat">Not tested yet. Click Test speed.</small></div>
+    <div class="panel grow" data-p="devices"><h2>Devices online <small id="dcount"></small><button class="ex" data-ex="devices">Explain this</button></h2>
+      <p class="exbox hidden"></p><p id="scannote" class="note"></p><ul id="devices" class="list"></ul>
+      <p class="note">Data use per device can't be measured from this PC: only your router sees other devices' traffic.</p></div>
+    <div class="panel"><h2>Alerts</h2><ul id="alerts" class="list"></ul></div>
+  </section>
+</main>
+<nav>
+  <button id="b-speed">Test speed</button><button id="b-trace">Traceroute</button><button id="b-netstat">Netstat</button>
+  <button id="b-simple">Simple view</button><button id="b-names">Hide names</button><button id="b-full">Full screen</button>
+  <button id="b-edit">Name devices</button><button id="b-scan">Scan now</button><button disabled title="Phase 3">Colours</button><button id="b-learn">Learn</button>
+</nav>
+<dialog id="tool"><h2 id="ttitle"></h2>
+  <form id="tform" method="dialog" class="hidden"><input id="thost" placeholder="example.com or 8.8.8.8" maxlength="253" autocomplete="off"><button type="submit" value="go">Run</button></form>
+  <pre id="tout"></pre><div class="end"><button id="tclose">Close</button></div></dialog>
+<script src="js/world.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

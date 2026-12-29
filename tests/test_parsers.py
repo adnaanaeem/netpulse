@@ -1,0 +1,66 @@
+import ipaddress
+
+from netpulse.parsers.net import is_device_ip, parse_arp, parse_gateway, parse_ping_ms
+
+ARP = """
+Interface: 192.168.1.3 --- 0x4
+  Internet Address      Physical Address      Type
+  192.168.1.1           AA-BB-CC-00-11-22     dynamic
+  192.168.1.20          aa-bb-cc-00-11-33     dynamic
+  192.168.1.255         ff-ff-ff-ff-ff-ff     static
+  224.0.0.22            01-00-5e-00-00-16     static
+"""
+NET = ipaddress.ip_network("192.168.1.0/24")
+
+
+def test_arp_keeps_dynamic_only():
+    assert parse_arp(ARP) == [("192.168.1.1", "aa-bb-cc-00-11-22"), ("192.168.1.20", "aa-bb-cc-00-11-33")]
+
+
+def test_ping():
+    assert parse_ping_ms("Reply from 1.1.1.1: bytes=32 time=14ms TTL=57") == 14
+    assert parse_ping_ms("Reply from 192.168.1.1: bytes=32 time<1ms TTL=64") == 0.5
+    assert parse_ping_ms("Request timed out.") is None
+    assert parse_ping_ms("Reply from 192.168.1.3: Destination host unreachable.") is None
+
+
+def test_gateway_lowest_metric():
+    t = """   0.0.0.0   0.0.0.0   10.0.0.1   10.0.0.9   50
+   0.0.0.0   0.0.0.0   192.168.1.1   192.168.1.3   35"""
+    assert parse_gateway(t) == "192.168.1.1"
+    assert parse_gateway("nothing") is None
+
+
+def test_device_filter():
+    assert is_device_ip("192.168.1.20", "aa-bb-cc-00-11-33", NET)
+    assert not is_device_ip("192.168.1.255", "ff-ff-ff-ff-ff-ff", NET)   # broadcast
+    assert not is_device_ip("224.0.0.22", "01-00-5e-00-00-16", NET)      # multicast
+    assert not is_device_ip("10.1.1.5", "aa-bb-cc-00-11-33", NET)        # other subnet
+
+
+def test_tracert():
+    from netpulse.parsers.net import parse_tracert
+    t = """  1    <1 ms    <1 ms    <1 ms  192.168.1.1
+  2     *        *        *     Request timed out.
+  3    12 ms    14 ms    11 ms  10.20.30.1
+"""
+    assert parse_tracert(t) == [{"hop": 1, "ip": "192.168.1.1", "ms": 1}, {"hop": 2, "ip": None, "ms": None},
+                                {"hop": 3, "ip": "10.20.30.1", "ms": 11}]
+
+
+def test_av_and_firewall():
+    from netpulse.parsers.net import parse_av, parse_firewall
+    assert parse_av('{"displayName":"Defender","productState":397568}') == [{"name": "Defender", "on": True, "up_to_date": True}]
+    assert parse_av('[{"displayName":"X","productState":397584}]')[0]["up_to_date"] is False
+    assert parse_av("garbage") == []
+    assert parse_firewall('[{"Name":"Domain","Enabled":1},{"Name":"Public","Enabled":0}]') == {"Domain": True, "Public": False}
+    assert parse_firewall("") is None
+
+
+def test_explain_uses_live_data():
+    from netpulse.explain import explain
+    c = {"up": False, "outages": [], "traffic": {"down": 1e6, "up": 0}, "ping": [], "devices": [], "groups": [],
+         "protection": None, "speed": None, "latency": []}
+    assert "down" in explain("internet", c).lower()
+    assert "8.0 Mbps" in explain("traffic", c)
+    assert "No speed test yet" in explain("speed", c)

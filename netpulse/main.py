@@ -1,0 +1,118 @@
+import time
+from pathlib import Path
+
+from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import db, security
+from . import explain as ex
+from .collectors import connections, tools
+from .monitor import Monitor
+
+STATIC = Path(__file__).resolve().parent.parent / "static"
+mon = Monitor()
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    if not security.host_ok(request.headers.get("host")) or not security.origin_ok(request.headers.get("origin")):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    return await call_next(request)
+
+
+@app.get("/api/state")
+def state():
+    outages = db.q("SELECT * FROM outages ORDER BY start DESC LIMIT 20")
+    return {
+        "now": time.time(), "up": mon.up, "up_since": mon.up_since, "traffic": mon.traffic,
+        "history": list(mon.history), "ping": mon.ping_view(), "gateway": mon.gateway,
+        "alerts": db.q("SELECT * FROM alerts ORDER BY id DESC LIMIT 15"),
+        "outages": outages, "scan": mon.scan_state,
+        "devices_online": db.q("SELECT COUNT(*) n FROM devices WHERE last_seen > ?", (time.time() - 150,))[0]["n"],
+    }
+
+
+@app.get("/api/devices")
+def list_devices():
+    return db.q("SELECT * FROM devices ORDER BY last_seen DESC, ip")
+
+
+@app.post("/api/devices/{mac}/rename")
+def rename(mac: str, name: str = Body(embed=True)):
+    if not security.valid_mac(mac):
+        raise HTTPException(400, "bad MAC")
+    db.x("UPDATE devices SET custom_name=? WHERE mac=?", (name.strip()[:40] or None, mac.lower()))
+    return {"ok": True}
+
+
+@app.post("/api/devices/{mac}/trust")
+def trust(mac: str, trusted: bool = Body(embed=True)):
+    if not security.valid_mac(mac):
+        raise HTTPException(400, "bad MAC")
+    db.x("UPDATE devices SET trusted=? WHERE mac=?", (int(trusted), mac.lower()))
+    return {"ok": True}
+
+
+@app.post("/api/scan")
+def scan():
+    mon.scan_now()
+    return {"ok": True}
+
+
+@app.get("/api/connections")
+def conns():
+    rows = connections.snapshot()
+    return {"groups": connections.grouped(rows), "rows": rows,
+            "restricted": sum(r["restricted"] for r in rows)}
+
+
+@app.get("/api/protection")
+def protection():
+    return mon.protection or {}
+
+
+@app.get("/api/latency")
+def latency():
+    return mon.latency
+
+
+@app.post("/api/tools/speedtest")
+def speed_start():
+    return {"started": tools.start("speed", tools.speedtest)}
+
+
+@app.get("/api/tools/speedtest")
+def speed_get():
+    return {"job": tools.JOBS.get("speed"), "last": tools.LAST_SPEED}
+
+
+@app.post("/api/tools/traceroute")
+def trace_start(host: str = Body(embed=True)):
+    host = host.strip()
+    if not security.valid_hostname(host):
+        raise HTTPException(400, "Enter a website name like example.com or an IP address.")
+    return {"started": tools.start("trace", tools.traceroute, host)}
+
+
+@app.get("/api/tools/traceroute")
+def trace_get():
+    return {"job": tools.JOBS.get("trace")}
+
+
+@app.get("/api/tools/netstat")
+def netstat():
+    return {"text": tools.netstat()}
+
+
+@app.get("/api/explain/{panel}")
+def explain(panel: str):
+    s = state()
+    rows = connections.snapshot() if panel == "programs" else []
+    ctx = {**s, "devices": list_devices(), "groups": connections.grouped(rows), "protection": mon.protection,
+           "speed": tools.LAST_SPEED, "latency": mon.latency, "outages": s["outages"]}
+    return {"text": ex.explain(panel, ctx)}
+
+
+app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")

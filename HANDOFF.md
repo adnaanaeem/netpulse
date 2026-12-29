@@ -1,0 +1,103 @@
+# NetPulse: Handoff Log
+
+Read this first. It lets a new Claude account or session continue without prior context.
+Keep it updated after every phase, bug fix and decision. Newest entries go at the top of each log section.
+
+## 1. Product
+- **Name:** NetPulse (working name). The banner calls it "SOC Dashboard: Your Home SOC/NOC Dashboard".
+- **What:** Windows 10/11 desktop app. A local web dashboard (browser opens automatically) showing PC and home-network activity, explained in simple English for beginners.
+- **Original inputs (kept locally, not in the public repo):** a spec text file and a banner image showing the target look (dark green "control room" 16:9 dashboard, sample data). Everything in this file summarises them.
+
+## 2. Tech and hard rules
+- Python 3 + FastAPI + psutil + SQLite. Frontend: plain HTML/CSS/JS, all local, no CDN.
+- Server on 127.0.0.1 only; reject any other Host or Origin.
+- Opens the browser automatically; packaged with PyInstaller as an .exe.
+- Must work without admin; if a feature needs admin, say so on screen.
+- No telemetry, accounts or data sent anywhere. Outbound only: connectivity checks, latency tests, speed test (only on click).
+- Scan only the private subnet this PC is on.
+- Never build shell commands from user input; validate hostnames; pass args as a list.
+- Never fake data. If something can't be done reliably on Windows, say so on screen and here.
+- Drills are labelled simulations and must not change system settings.
+
+## 3. Working rules (from the user)
+- Show folder structure and plan first, wait for OK. **(Status: awaiting OK, see section 6.)**
+- Build one phase at a time. After each: run it, test it, tell the user what to check.
+- Unit tests for parsing and device detection.
+- README with run and build steps.
+- Keep this file updated.
+
+## 4. Planned structure
+```
+NetPulse-Network-Tool/
+├─ HANDOFF.md, README.md, requirements.txt, netpulse.spec, run.py
+├─ netpulse/
+│  ├─ main.py  security.py  db.py  explain.py  alerts.py
+│  ├─ collectors/ internet.py devices.py connections.py traffic.py ping.py
+│  │              security_status.py tools.py latency.py
+│  ├─ parsers/    arp, netstat, tracert (pure functions)
+│  └─ drills/
+├─ static/ index.html, css/ (themes.css), js/, world map SVG
+└─ tests/
+```
+
+## 5. Phase plan
+Banner panels: header clock + status, traffic, protection, ping, world map, programs online, internet speed, alerts, devices online, bottom toolbar (Test speed, Traceroute, Netstat, Simple view, Show names, Full screen, Name devices, Colours, Learn).
+
+### Phase 1: core dashboard (status: BUILT 2026-12-29, awaiting user visual check)
+1. Server shell, Host/Origin guard, SQLite, auto-open browser, 16:9 grid layout.
+2. Internet status every ~5 s, red screen when down, outage history.
+3. Ping panel: router (gateway), Cloudflare, Google, DNS lookup; jitter and loss.
+4. Live traffic (psutil net_io_counters).
+5. Devices: IP, MAC, name, first/last seen, rename, trusted flag, new-device alert.
+6. Programs using the internet: grouped by app, with raw detail view (name, PID, remote, port, state).
+7. Alerts feed.
+
+### Phase 2: status and tools (status: BUILT 2026-12-29; speed test not yet clicked live)
+- Antivirus, firewall, Windows Update, Remote Desktop status.
+- Speed test (click only), traceroute, netstat buttons.
+- World map: response time to 10 cities.
+- "Explain this" / Learn mode using live data.
+
+### Phase 3: drills, report, themes (NOT STARTED)
+- Drills: internet down, websites not opening, unknown device (simulations only).
+- Drill report saved as HTML.
+- Four colour themes; Simple view; Show names (hide names).
+
+## 6. Open decisions (ask the user / assumed defaults)
+| Question | Default if no answer |
+|---|---|
+| Python 3.11+ installed? | assume yes |
+| Speed test endpoint: Cloudflare public files, on click only | yes |
+| Device scan interval | every 60 s |
+| Product name | NetPulse |
+
+Current state: user approved; defaults accepted. Phase 1 built. Environment: Python 3.14, FastAPI 0.170, Windows 11.
+
+## 7. Known Windows limits (do not fake these)
+- ARP shows only devices that answered/sent traffic; sleeping phones may be missing; names often unknown, so show "Unknown".
+- Without admin, psutil can't see other users'/system processes' connections; show "needs admin to see".
+- AV/firewall: WMI SecurityCenter2 works without admin. Windows Update pending state can't be read reliably without admin: show last installed hotfix date only.
+- City latency uses public hosts that approximate each city; label as approximate (CDNs may answer elsewhere).
+- Protocol label (HTTPS etc.) is inferred from the port only.
+- Scans capped at /24.
+
+## 8. Decision log
+- 2026-12-29: Plan written from `Product PLans.txt` and the banner image. Ping panel, traffic, Remote Desktop, alerts feed, grouped programs and toolbar toggles added from the banner. HANDOFF.md created.
+
+## 9. Bug / fix log
+- 2026-12-29: User asked that device names NOT be blurred. Names are now visible by default; toolbar button is 'Hide names' (opt-in blur for screenshots). Files: static/index.html, static/js/app.js.
+
+## 10. Test log
+- 2026-12-29 Phase 1: pytest 8 passed (arp/ping/gateway parsers, device filter, Host/Origin guard, hostname/MAC validation, new-device alert, rename/trust). Live run: gateway found, 9 devices found, 307 connections (192 need admin), evil Host/Origin got 403. Router ping on this network ~300 ms with ~40% loss over 1 s timeout: real network behaviour, not faked. NOT yet checked: visual layout in browser, outage red screen (needs a real disconnect), PyInstaller build.
+
+## 11. Next step
+User checks Phase 1 in browser (http://127.0.0.1:8765/), then start Phase 2. Open items: red-screen outage test, PyInstaller on Python 3.14 (may need 3.12/3.13), speed endpoint confirm.
+
+## 12. Phase 2 notes (2026-12-29)
+- Protection: Defender/AV via WMI SecurityCenter2, firewall via Get-NetFirewallProfile, Windows Update date from registry with Get-HotFix fallback, Remote Desktop from registry. All work without admin.
+- Tools: speed test (Cloudflare public endpoint, only on click), traceroute (hostname validated, list args), netstat -ano (no -b: needs admin).
+- World map: 10 AWS region endpoints (TCP connect time), labelled approximate. Outline is Natural Earth 110m (public domain), stored locally in static/js/world.js.
+- Explain this: rule-based text from live data (netpulse/explain.py). Learn button opens all.
+- Device details: manufacturer from local OUI table (netpulse/data/oui.tsv, from Wireshark manuf / IEEE), type guessed from name/maker, model only if the device announces it via UPnP (SSDP). Phones/laptops use private MAC addresses, so their maker can't be known: shown as such.
+- **Per-device data usage is NOT possible** from a normal Windows PC: only the router (or admin packet capture on a mirrored port) sees other devices' traffic. Do not fake it. UI says so.
+- Fixed: Ping list had bullets/no spacing (div instead of ul).

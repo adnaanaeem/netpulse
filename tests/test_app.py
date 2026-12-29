@@ -1,0 +1,72 @@
+import ipaddress
+
+import pytest
+from fastapi.testclient import TestClient
+
+from netpulse import db, security
+from netpulse.collectors import devices
+
+
+@pytest.fixture()
+def client(tmp_path):
+    security.ALLOWED_HOSTS.clear()
+    security.ALLOWED_HOSTS.update({"127.0.0.1:8765", "localhost:8765"})
+    db.init(str(tmp_path / "t.db"))
+    from netpulse.main import app
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+def test_guard(client):
+    assert client.get("/api/devices").status_code == 200
+    assert client.get("/api/devices", headers={"host": "evil.com"}).status_code == 403
+    assert client.get("/api/devices", headers={"origin": "http://evil.com"}).status_code == 403
+    assert client.get("/api/devices", headers={"origin": "http://127.0.0.1:8765"}).status_code == 200
+
+
+def test_validation():
+    assert security.valid_mac("aa-bb-cc-00-11-22") and not security.valid_mac("aa:bb;rm")
+    assert security.valid_hostname("example.com") and security.valid_hostname("8.8.8.8")
+    for bad in ("", "-n 5", "a b", "x;calc", "a&b", "$(x)"):
+        assert not security.valid_hostname(bad)
+
+
+def test_new_device_detection(client, monkeypatch):
+    net = ipaddress.ip_network("192.168.1.0/24")
+    arp = {"text": "  192.168.1.1  aa-bb-cc-00-00-01  dynamic\n"}
+    monkeypatch.setattr(devices.netinfo, "local_network", lambda: ("192.168.1.3", net))
+    monkeypatch.setattr(devices.netinfo, "ping_ms", lambda *a, **k: None)
+    monkeypatch.setattr(devices.netinfo, "my_mac", lambda ip: None)
+    monkeypatch.setattr(devices.netinfo, "run", lambda *a, **k: arp["text"])
+    monkeypatch.setattr(devices, "_name", lambda ip: None)
+    assert devices.scan() == 1                       # first scan: baseline, no "new device" alert
+    assert not [a for a in db.q("SELECT * FROM alerts") if a["kind"] == "new_device"]
+    arp["text"] += "  192.168.1.9  aa-bb-cc-00-00-09  dynamic\n"
+    assert devices.scan() == 2
+    alerts = [a for a in db.q("SELECT * FROM alerts") if a["kind"] == "new_device"]
+    assert len(alerts) == 1 and "192.168.1.9" in alerts[0]["text"]
+    devices.scan()                                   # same devices again: no repeat alert
+    assert len([a for a in db.q("SELECT * FROM alerts") if a["kind"] == "new_device"]) == 1
+
+
+def test_rename_trust(client):
+    db.x("INSERT INTO devices(mac,ip,first_seen,last_seen) VALUES('aa-bb-cc-00-00-01','1.1.1.1',0,0)")
+    assert client.post("/api/devices/aa-bb-cc-00-00-01/rename", json={"name": "TV"}).status_code == 200
+    assert client.post("/api/devices/aa-bb-cc-00-00-01/trust", json={"trusted": True}).status_code == 200
+    d = client.get("/api/devices").json()[0]
+    assert d["custom_name"] == "TV" and d["trusted"] == 1
+    assert client.post("/api/devices/bad;mac/rename", json={"name": "x"}).status_code == 400
+
+
+def test_traceroute_rejects_bad_host(client):
+    for bad in ("-d", "a b", "x;calc", "", "$(x)"):
+        assert client.post("/api/tools/traceroute", json={"host": bad}).status_code == 400
+
+
+def test_fingerprint():
+    from netpulse.collectors import fingerprint as f
+    assert f.is_private_mac("e2-aa-bb-cc-dd-02") and not f.is_private_mac("24-c0-13-aa-bb-cc")
+    assert f.vendor("e2-aa-bb-cc-dd-02") is None            # private address: never guess a maker
+    assert f.vendor("24-c0-13-aa-bb-cc")                      # real OUI resolves
+    assert f.guess_type("", True, False) == "Router"
+    assert f.guess_type("Galaxy-S23", False, True) == "Phone / tablet"
+    assert f.guess_type("", False, False) == "Unknown"

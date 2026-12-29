@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+*.db
+dist/
+build/
+*.spec.bak
+.claude/
+.venv/
+# local-only inputs
+2banner.webp
+Product PLans.txt
