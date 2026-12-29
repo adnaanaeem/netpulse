@@ -42,10 +42,12 @@ def _ping(c):
 
 def _devices(c):
     d = c["devices"]
-    new = [x for x in d if not x["trusted"]]
-    return (f"{len(d)} devices have been seen on your home network; {len(new)} are not marked trusted yet. "
-            "Mark a device as trusted once you recognise it (your phone, TV, printer). If a device you don't recognise appears later, "
-            "you get an alert. Names are often missing because many devices don't announce one: use Name devices to label them.")
+    mine, bad = [x for x in d if x["trusted"] == 1], [x for x in d if x["trusted"] == -1]
+    todo = len(d) - len(mine) - len(bad)
+    msg = (f"{len(d)} devices have been seen on your home network: {len(mine)} marked Mine, {len(bad)} marked Not mine, {todo} still to review. "
+           "Go through the list and press Mine for what you recognise (phone, TV, printer). Anything you don't recognise: press Not mine and you get an alert whenever it connects. "
+           "To find a phone, switch its Wi-Fi off and see which row goes offline. ")
+    return msg + ("Connect your router to see each device's own name and whether it uses Wi-Fi or cable." if not any(x.get("router_name") for x in d) else "")
 
 
 def _programs(c):

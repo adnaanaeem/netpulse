@@ -7,6 +7,9 @@ from ..parsers.net import is_device_ip, parse_arp
 from . import fingerprint, netinfo
 
 
+_alerted: set[str] = set()  # 'not mine' devices already announced while online
+
+
 def _name(ip: str) -> str | None:
     try:
         return socket.gethostbyaddr(ip)[0]
@@ -47,6 +50,12 @@ def scan() -> int | None:
                  (mac, ip, names[mac] or u.get("friendly"), now, now, v, kind, model))
             if not first_scan:
                 db.alert("new_device", f"New device joined the network: {names[mac] or 'Unknown'} ({ip})")
+    for d in db.q("SELECT mac, ip, name, custom_name, router_name FROM devices WHERE trusted = -1"):
+        if d["mac"] in found and d["mac"] not in _alerted:
+            _alerted.add(d["mac"])
+            db.alert("new_device", f"Unwanted device is on your network: {d['custom_name'] or d['router_name'] or d['name'] or 'Unknown'} ({d['ip']})")
+        elif d["mac"] not in found:
+            _alerted.discard(d["mac"])
     if first_scan:
         db.alert("info", f"First scan found {len(found)} devices. Mark the ones you know as trusted.")
     return len(found)

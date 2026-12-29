@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import psutil
 
 from . import db
-from .collectors import devices, latency, netinfo, security_status
+from .collectors import devices, latency, netinfo, router, security_status
 
 TARGETS = {"Router": None, "Cloudflare": "1.1.1.1", "Google": "8.8.8.8"}  # Router filled from the gateway
 
@@ -87,6 +87,7 @@ class Monitor:
             self.scan_state["scanning"] = True
             try:
                 n = devices.scan()
+                self.merge_router()
                 self.scan_state.update(count=n, last=time.time(),
                                        note="" if n is not None else "Not connected to a private network")
             except Exception as e:
@@ -104,6 +105,13 @@ class Monitor:
             except Exception as e:
                 print("slow loop error:", e)
             time.sleep(60)
+
+    def merge_router(self):
+        if not router.status["connected"]:
+            return
+        for d in router.devices():
+            db.x("UPDATE devices SET router_name=COALESCE(?,router_name), link=COALESCE(?,link), rssi=? WHERE mac=?",
+                 (d["name"], d["link"], d["rssi"], d["mac"]))
 
     # --- views -------------------------------------------------------------
     def ping_view(self):

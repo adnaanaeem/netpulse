@@ -51,9 +51,12 @@ def test_new_device_detection(client, monkeypatch):
 def test_rename_trust(client):
     db.x("INSERT INTO devices(mac,ip,first_seen,last_seen) VALUES('aa-bb-cc-00-00-01','1.1.1.1',0,0)")
     assert client.post("/api/devices/aa-bb-cc-00-00-01/rename", json={"name": "TV"}).status_code == 200
-    assert client.post("/api/devices/aa-bb-cc-00-00-01/trust", json={"trusted": True}).status_code == 200
+    assert client.post("/api/devices/aa-bb-cc-00-00-01/verdict", json={"verdict": "mine"}).status_code == 200
     d = client.get("/api/devices").json()[0]
     assert d["custom_name"] == "TV" and d["trusted"] == 1
+    client.post("/api/devices/aa-bb-cc-00-00-01/verdict", json={"verdict": "not_mine"})
+    assert client.get("/api/devices").json()[0]["trusted"] == -1
+    assert client.post("/api/devices/aa-bb-cc-00-00-01/verdict", json={"verdict": "x"}).status_code == 400
     assert client.post("/api/devices/bad;mac/rename", json={"name": "x"}).status_code == 400
 
 
@@ -70,3 +73,26 @@ def test_fingerprint():
     assert f.guess_type("", True, False) == "Router"
     assert f.guess_type("Galaxy-S23", False, True) == "Phone / tablet"
     assert f.guess_type("", False, False) == "Unknown"
+
+
+def test_unwanted_device_alert_once(client, monkeypatch):
+    net = ipaddress.ip_network("192.168.1.0/24")
+    monkeypatch.setattr(devices.netinfo, "local_network", lambda: ("192.168.1.3", net))
+    monkeypatch.setattr(devices.netinfo, "ping_ms", lambda *a, **k: None)
+    monkeypatch.setattr(devices.netinfo, "my_mac", lambda ip: None)
+    monkeypatch.setattr(devices.netinfo, "gateway", lambda: "192.168.1.1")
+    monkeypatch.setattr(devices.netinfo, "run", lambda *a, **k: "  192.168.1.9  aa-bb-cc-00-00-09  dynamic\n")
+    monkeypatch.setattr(devices, "_name", lambda ip: None)
+    monkeypatch.setattr(devices.fingerprint, "ssdp", lambda net: {})
+    devices._alerted.clear()
+    devices.scan()
+    client.post("/api/devices/aa-bb-cc-00-00-09/verdict", json={"verdict": "not_mine"})
+    devices.scan(); devices.scan()
+    assert len([a for a in db.q("SELECT * FROM alerts") if "Unwanted" in a["text"]]) == 1
+
+
+def test_router_connect_needs_gateway(client, monkeypatch):
+    from netpulse.main import mon
+    monkeypatch.setattr(mon, "gateway", "8.8.8.8")  # public address: must be refused
+    r = client.post("/api/router/connect", json={"password": "x"})
+    assert r.status_code == 400

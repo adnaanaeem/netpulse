@@ -101,3 +101,11 @@ User checks Phase 1 in browser (http://127.0.0.1:8765/), then start Phase 2. Ope
 - Device details: manufacturer from local OUI table (netpulse/data/oui.tsv, from Wireshark manuf / IEEE), type guessed from name/maker, model only if the device announces it via UPnP (SSDP). Phones/laptops use private MAC addresses, so their maker can't be known: shown as such.
 - **Per-device data usage is NOT possible** from a normal Windows PC: only the router (or admin packet capture on a mirrored port) sees other devices' traffic. Do not fake it. UI says so.
 - Fixed: Ping list had bullets/no spacing (div instead of ul).
+
+## 13. Router integration + device verdicts (2026-12-29)
+- Target router: ZTE web UI (login page uses Frm_Username/Frm_Password, SHA256(password+token), `_type=loginData&_tag=login_token` then `login_entry`). Client: netpulse/collectors/router.py, parser: netpulse/parsers/zte.py.
+- Read-only. Credentials typed by the user into the in-app dialog, held in memory only, sent only to the default gateway (must be private + inside our subnet). No auto-retry (router may lock after failed logins).
+- After login the client tries every menu tag that looks relevant (lan/wlan/dhcp/dev/host/client/mac/access...) via `?_type=menuData&_tag=`, parses any `<Instance>` with a MAC + IPv4, and shows what it tried in the Connect-router dialog log. **NOT YET TESTED against the real router (needs the user's password typed in the app).** Next step: user connects, reports the dialog log, then adjust tags/parsing.
+- Verdicts: devices.trusted is now 1 = Mine, 0 = to review, -1 = Not mine. 'Not mine' devices raise an alert once each time they appear. Online dot = seen in last 150 s.
+- Blocking: NOT implemented on purpose. Windows cannot block other devices (ARP spoofing is an attack, not allowed). Router MAC filter needs write calls whose format is unknown until the filter page is seen; a wrong write (e.g. whitelist mode) could lock the owner out. UI shows a 'Block...' helper with the MAC and safe manual steps. Implement later only after reading the real filter page, with a confirm dialog and a guard against blocking own PC or the gateway.
+- Device name priority: custom name > router name > reverse DNS name.

@@ -7,7 +7,9 @@ from fastapi.staticfiles import StaticFiles
 
 from . import db, security
 from . import explain as ex
-from .collectors import connections, tools
+from pydantic import BaseModel
+
+from .collectors import connections, netinfo, router, tools
 from .monitor import Monitor
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -47,12 +49,44 @@ def rename(mac: str, name: str = Body(embed=True)):
     return {"ok": True}
 
 
-@app.post("/api/devices/{mac}/trust")
-def trust(mac: str, trusted: bool = Body(embed=True)):
-    if not security.valid_mac(mac):
-        raise HTTPException(400, "bad MAC")
-    db.x("UPDATE devices SET trusted=? WHERE mac=?", (int(trusted), mac.lower()))
+_VERDICT = {"mine": 1, "not_mine": -1, "unreviewed": 0}
+
+
+@app.post("/api/devices/{mac}/verdict")
+def verdict(mac: str, verdict: str = Body(embed=True)):
+    if not security.valid_mac(mac) or verdict not in _VERDICT:
+        raise HTTPException(400, "bad request")
+    db.x("UPDATE devices SET trusted=? WHERE mac=?", (_VERDICT[verdict], mac.lower()))
     return {"ok": True}
+
+
+class RouterLogin(BaseModel):
+    username: str = "admin"
+    password: str
+
+
+@app.post("/api/router/connect")
+def router_connect(b: RouterLogin):
+    ln = netinfo.local_network()
+    if not router.gateway_ok(mon.gateway, ln[1] if ln else None):
+        raise HTTPException(400, "No router found on your private network.")
+    if not (0 < len(b.password) <= 128 and 0 < len(b.username) <= 64):
+        raise HTTPException(400, "Enter the router's username and password.")
+    router.connect(mon.gateway, b.username, b.password)
+    if router.status["connected"]:
+        mon.scan_now()
+    return router.status
+
+
+@app.get("/api/router/status")
+def router_status():
+    return {**router.status, "gateway": mon.gateway}
+
+
+@app.post("/api/router/disconnect")
+def router_disconnect():
+    router.disconnect()
+    return router.status
 
 
 @app.post("/api/scan")

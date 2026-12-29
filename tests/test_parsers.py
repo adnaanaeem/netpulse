@@ -64,3 +64,20 @@ def test_explain_uses_live_data():
     assert "down" in explain("internet", c).lower()
     assert "8.0 Mbps" in explain("traffic", c)
     assert "No speed test yet" in explain("speed", c)
+
+
+def test_zte_parse_and_login_hash():
+    from netpulse.collectors.router import gateway_ok, password_hash
+    from netpulse.parsers.zte import parse_instances
+    xml = """<OBJ_ACCESSDEV_ID><Instance>
+      <ParaName>HostName</ParaName><ParaValue>Galaxy-S23</ParaValue>
+      <ParaName>MACAddress</ParaName><ParaValue>AA:BB:CC:00:11:22</ParaValue>
+      <ParaName>IPAddress</ParaName><ParaValue>192.168.1.51</ParaValue>
+      <ParaName>InterfaceType</ParaName><ParaValue>WLAN</ParaValue>
+      <ParaName>RSSI</ParaName><ParaValue>-58</ParaValue></Instance>
+      <Instance><ParaName>Foo</ParaName><ParaValue>bar</ParaValue></Instance></OBJ_ACCESSDEV_ID>"""
+    assert parse_instances(xml) == [{"mac": "aa-bb-cc-00-11-22", "ip": "192.168.1.51", "name": "Galaxy-S23", "link": "Wi-Fi", "rssi": -58}]
+    import hashlib
+    assert password_hash("pw", "123") == hashlib.sha256(b"pw123").hexdigest()
+    net = ipaddress.ip_network("192.168.1.0/24")
+    assert gateway_ok("192.168.1.1", net) and not gateway_ok("8.8.8.8", net) and not gateway_ok("10.0.0.1", net) and not gateway_ok(None, net)

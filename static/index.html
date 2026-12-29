@@ -42,8 +42,8 @@
       <p class="exbox hidden"></p>
       <div class="two"><div><small>Download</small><b id="sdl" class="big">–</b></div><div><small>Upload</small><b id="sul" class="big up">–</b></div></div>
       <small id="sat">Not tested yet. Click Test speed.</small></div>
-    <div class="panel grow" data-p="devices"><h2>Devices online <small id="dcount"></small><button class="ex" data-ex="devices">Explain this</button></h2>
-      <p class="exbox hidden"></p><p id="scannote" class="note"></p><ul id="devices" class="list"></ul>
+    <div class="panel grow" data-p="devices"><h2>Devices online <small id="dcount"></small> <small id="verdicts"></small><button class="ex" data-ex="devices">Explain this</button></h2>
+      <p class="exbox hidden"></p><p id="scannote" class="note"></p><p id="rstate" class="note">Router not connected</p><ul id="devices" class="list"></ul>
       <p class="note">Data use per device can't be measured from this PC: only your router sees other devices' traffic.</p></div>
     <div class="panel"><h2>Alerts</h2><ul id="alerts" class="list"></ul></div>
   </section>
@@ -51,8 +51,14 @@
 <nav>
   <button id="b-speed">Test speed</button><button id="b-trace">Traceroute</button><button id="b-netstat">Netstat</button>
   <button id="b-simple">Simple view</button><button id="b-names">Hide names</button><button id="b-full">Full screen</button>
-  <button id="b-edit">Name devices</button><button id="b-scan">Scan now</button><button disabled title="Phase 3">Colours</button><button id="b-learn">Learn</button>
+  <button id="b-edit">Name devices</button><button id="b-router">Connect router</button><button id="b-scan">Scan now</button><button disabled title="Phase 3">Colours</button><button id="b-learn">Learn</button>
 </nav>
+<dialog id="rdlg"><h2>Connect to your router</h2>
+  <p class="note">Type the router admin login here (not into chat). It is kept in memory only, sent only to your router on your home network, and forgotten when NetPulse closes. NetPulse only reads the device list; it changes nothing on the router. Too many wrong passwords can lock the router for a while, so type carefully.</p>
+  <form id="rform" class="rf"><input id="ruser" value="admin" maxlength="64" autocomplete="off" aria-label="Router username">
+    <input id="rpass" type="password" maxlength="128" autocomplete="off" placeholder="Router password" aria-label="Router password">
+    <button type="submit">Connect</button></form>
+  <pre id="rlog"></pre><div class="end"><button id="rdisc">Disconnect</button> <button id="rclose">Close</button></div></dialog>
 <dialog id="tool"><h2 id="ttitle"></h2>
   <form id="tform" method="dialog" class="hidden"><input id="thost" placeholder="example.com or 8.8.8.8" maxlength="253" autocomplete="off"><button type="submit" value="go">Run</button></form>
   <pre id="tout"></pre><div class="end"><button id="tclose">Close</button></div></dialog>

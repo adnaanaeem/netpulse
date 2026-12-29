@@ -50,27 +50,62 @@ async function tickConns() {
 async function tickDevices() {
   if (editMode && document.activeElement?.classList.contains("rn")) return; // do not clobber typing
   try {
-    const d = await j("/api/devices");
+    const d = await j("/api/devices"), now = Date.now() / 1000;
+    const rank = x => x.trusted === -1 ? 0 : x.trusted === 0 ? 1 : 2; // unwanted first, then to-review, then mine
+    d.sort((a, b) => rank(a) - rank(b));
+    const n = v => d.filter(x => x.trusted === v).length;
+    $("verdicts").textContent = `${n(1)} mine · ${n(0)} to review · ${n(-1)} not mine`;
     fill($("devices"), d.map(x => {
-      const li = el("li"), left = el("span");
+      const li = el("li"), left = el("span"), online = now - x.last_seen < 150;
       left.style.display = "block";
       if (editMode) {
-        const i = el("input", null, "rn"); i.value = x.custom_name || ""; i.placeholder = x.name || "Unknown";
+        const i = el("input", null, "rn"); i.value = x.custom_name || ""; i.placeholder = x.router_name || x.name || "Unknown";
         i.onchange = async () => { await j(`/api/devices/${x.mac}/rename`, { name: i.value }); tickDevices(); }; left.append(i);
-      } else left.append(el("span", x.custom_name || x.name || "Unknown device", "nm"));
-      left.append(el("small", `  ${x.ip}`));
+      } else left.append(el("span", (online ? "● " : "○ "), online ? "ok" : "note"), el("span", x.custom_name || x.router_name || x.name || "Unknown device", "nm"));
+      left.append(el("small", `  ${x.ip}${x.link ? " · " + x.link : ""}${x.rssi != null ? " · " + x.rssi + " dBm" : ""}`));
       const detail = [x.kind && x.kind !== "Unknown" ? x.kind : null, x.vendor, x.model].filter(Boolean).join(" · ");
       left.append(el("span", detail || "Type unknown (device doesn't announce itself)", "kind nm"));
-      const t = el("span", x.trusted ? "trusted" : "trust?", "tag" + (x.trusted ? " t" : ""));
-      t.onclick = async () => { await j(`/api/devices/${x.mac}/trust`, { trusted: !x.trusted }); tickDevices(); };
-      li.append(left, t); return li;
+      const act = el("span", null, "acts"), set = v => async () => { await j(`/api/devices/${x.mac}/verdict`, { verdict: v }); tickDevices(); };
+      const btn = (label, v, cls) => { const t = el("span", label, "tag " + cls + (x.trusted === (v === "mine" ? 1 : -1) ? " on" : "")); t.onclick = set(x.trusted === (v === "mine" ? 1 : -1) ? "unreviewed" : v); return t; };
+      act.append(btn("Mine", "mine", "t"), btn("Not mine", "not_mine", "x"));
+      if (x.trusted === -1) { const h = el("span", "Block…", "tag x"); h.onclick = () => showBlock(x); act.append(h); }
+      li.append(left, act); return li;
     }));
   } catch { }
+}
+
+function showBlock(x) {
+  openTool("How to block this device", false);
+  $("tout").textContent = `Device: ${x.custom_name || x.router_name || x.name || "Unknown"}\nIP: ${x.ip}\nMAC address: ${x.mac}\n\n` +
+`NetPulse can't block a device by itself: only your router can. Open the router's admin page (http://${routerGw || "192.168.1.1"}/), find its MAC filter / access control page, and add the MAC address above to the block list.\n\n` +
+`Be careful: never turn on an "allow only listed devices" mode without adding your own devices first, or you will lock yourself out.\n\n` +
+`Stronger fix: change the Wi-Fi password. A blocked device can copy another device's MAC address, but it can't connect without the password. Phones that use private addresses also change their MAC, which can defeat MAC blocking.`;
 }
 
 function tickClock() { const n = new Date(); $("clock").textContent = n.toLocaleTimeString([], { hour12: false }); $("date").textContent = n.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }); }
 
 const toggle = (id, fn) => $(id).onclick = e => fn(e.currentTarget);
+let routerGw = null;
+async function tickRouter() {
+  const r = await j("/api/router/status"); routerGw = r.gateway;
+  $("rstate").textContent = r.connected ? `Router connected · ${r.devices} devices read` : "Router not connected";
+  $("rstate").className = r.connected ? "ok" : "note";
+  $("b-router").textContent = r.connected ? "Router ✓" : "Connect router";
+  $("rlog").textContent = r.message + (r.log.length ? "\n\nPages checked:\n" + r.log.join("\n") : "") + (r.tags.length ? "\n\nMAC-filter pages seen: " + r.tags.join(", ") : "");
+}
+$("b-router").onclick = () => { $("rpass").value = ""; $("rdlg").showModal(); tickRouter(); };
+$("rclose").onclick = () => $("rdlg").close();
+$("rdisc").onclick = async () => { await j("/api/router/disconnect", {}); tickRouter(); };
+$("rform").onsubmit = async e => {
+  e.preventDefault(); $("rlog").textContent = "Connecting…";
+  const r = await fetch("/api/router/connect", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: $("ruser").value || "admin", password: $("rpass").value }) });
+  $("rpass").value = ""; // never keep it in the page
+  if (!r.ok) { $("rlog").textContent = (await r.json()).detail; return; }
+  await tickRouter(); setTimeout(tickRouter, 12000);
+};
+setInterval(tickRouter, 30000); tickRouter();
+
 toggle("b-simple", b => { document.body.classList.toggle("simple"); b.classList.toggle("on"); });
 toggle("b-names", b => { document.body.classList.toggle("names-hidden"); b.classList.toggle("on", document.body.classList.contains("names-hidden")); });
 toggle("b-full", () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
