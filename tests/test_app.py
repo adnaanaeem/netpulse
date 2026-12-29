@@ -115,3 +115,10 @@ def test_router_auto_reconnect(monkeypatch):
     router._auto.update(last=0.0, rejected=False)
     assert not router.ensure("8.8.8.8", net, now=9999)           # only ever the private gateway
     assert calls == [("192.168.1.1", "admin")] * 2
+
+
+def test_closed_connections_not_listed_as_programs():
+    from netpulse.collectors.connections import grouped
+    rows = [{"name": "Closed connection (no program)", "pid": 0, "remote": "8.8.8.8", "port": 53, "state": "TIME_WAIT", "restricted": False},
+            {"name": "chrome.exe", "pid": 5, "remote": "1.2.3.4", "port": 443, "state": "ESTABLISHED", "restricted": False}]
+    assert [g["name"] for g in grouped(rows)] == ["chrome.exe"]

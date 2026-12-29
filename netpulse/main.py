@@ -40,7 +40,12 @@ def state():
 
 @app.get("/api/devices")
 def list_devices():
-    return db.q("SELECT * FROM devices ORDER BY last_seen DESC, ip")
+    ln = netinfo.local_network()
+    me = netinfo.my_mac(ln[0]) if ln else None
+    rows = db.q("SELECT * FROM devices ORDER BY last_seen DESC, ip")
+    for r in rows:  # this PC and the router must never be offered for blocking
+        r["role"] = "this_pc" if r["mac"] == me else "router" if r["ip"] == mon.gateway else None
+    return rows
 
 
 @app.post("/api/devices/{mac}/rename")
@@ -104,7 +109,7 @@ def scan():
 @app.get("/api/connections")
 def conns():
     rows = connections.snapshot()
-    return {"groups": connections.grouped(rows), "rows": rows,
+    return {"groups": connections.grouped(rows), "rows": rows, "active": sum(r["state"] != "TIME_WAIT" for r in rows),
             "restricted": sum(r["restricted"] for r in rows)}
 
 

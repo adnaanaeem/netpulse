@@ -38,7 +38,7 @@ async function tickState() {
 async function tickConns() {
   try {
     const c = await j("/api/connections");
-    $("pcount").textContent = `${c.rows.length} connections`;
+    $("pcount").textContent = `${c.active} active connections`;
     const max = Math.max(1, ...c.groups.map(g => g.count));
     fill($("groups"), c.groups.slice(0, 12).map(g => { const li = el("li"); li.append(el("span", g.name, g.name.startsWith("Needs") ? "note" : ""));
       const bar = el("span", null, "bar"), f = el("b"); f.style.width = Math.round(g.count / max * 100) + "%"; bar.append(f);
@@ -81,7 +81,7 @@ async function tickDevices() {
       const btn = (label, v, cls) => { const t = el("button", label, "cb " + cls + (x.trusted === (v === "mine" ? 1 : -1) ? " on" : "")); t.type = "button"; t.onclick = set(x.trusted === (v === "mine" ? 1 : -1) ? "unreviewed" : v); return t; };
       const rn = el("button", "Rename", "cb"); rn.type = "button"; rn.onclick = () => { editMac = x.mac; tickDevices(); };
       act.append(btn("Mine", "mine", "t"), btn("Not mine", "not_mine", "x"), rn);
-      if (x.trusted === -1) { const h = el("button", "Block…", "cb x"); h.type = "button"; h.onclick = () => showBlock(x); act.append(h); }
+      if (!x.role) { const h = el("button", "Block…", "cb x"); h.type = "button"; h.onclick = () => showBlock(x); act.append(h); }
       li.append(left, act); return li;
     }));
   } catch { }
@@ -90,6 +90,7 @@ async function tickDevices() {
 function showBlock(x) {
   openTool("How to block this device", false);
   $("tout").textContent = `Device: ${x.custom_name || x.router_name || x.name || "Unknown"}\nIP: ${x.ip}\nMAC address: ${x.mac}\n\n` +
+(x.trusted === 1 ? "You marked this device as yours. Blocking it cuts off its internet access.\n\n" : "") +
 `NetPulse can't block a device by itself: only your router can. Open the router's admin page (http://${routerGw || "192.168.1.1"}/), find its MAC filter / access control page, and add the MAC address above to the block list.\n\n` +
 `Be careful: never turn on an "allow only listed devices" mode without adding your own devices first, or you will lock yourself out.\n\n` +
 `Stronger fix: change the Wi-Fi password. A blocked device can copy another device's MAC address, but it can't connect without the password. Phones that use private addresses also change their MAC, which can defeat MAC blocking.`;
