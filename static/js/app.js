@@ -30,7 +30,7 @@ async function tickState() {
     li.append(el("span", v + (p.loss ? `  (${p.loss}% lost)` : ""), "mono " + (p.ms == null && !p.pending ? "bad" : "ok"))); return li;
   }));
   fill($("outages"), s.outages.map(o => el("li", `${new Date(o.start * 1000).toLocaleString()} — ${o.end ? "lasted " + ago(o.end - o.start) : "still down"}`)));
-  fill($("alerts"), s.alerts.map(a => { const li = el("li"); li.append(el("span", a.text, a.kind === "new_device" || a.kind === "outage" ? "bad" : "")); li.append(el("small", hhmm(a.ts))); return li; }));
+  fill($("alerts"), s.alerts.slice(0, 8).map(a => { const li = el("li"); li.append(el("span", a.text, a.kind === "new_device" || a.kind === "outage" ? "bad" : "")); li.append(el("small", hhmm(a.ts))); return li; }));
   $("dcount").textContent = `${s.devices_online} online`;
   $("scannote").textContent = s.scan.note || (s.scan.scanning ? "Scanning…" : s.scan.last ? `Last scan ${ago(s.now - s.scan.last)} ago` : "");
 }
@@ -39,8 +39,10 @@ async function tickConns() {
   try {
     const c = await j("/api/connections");
     $("pcount").textContent = `${c.rows.length} connections`;
+    const max = Math.max(1, ...c.groups.map(g => g.count));
     fill($("groups"), c.groups.slice(0, 12).map(g => { const li = el("li"); li.append(el("span", g.name, g.name.startsWith("Needs") ? "note" : ""));
-      li.append(el("span", `${g.count} conn · ${g.remote}:${g.port}`, "mono")); return li; }));
+      const bar = el("span", null, "bar"), f = el("b"); f.style.width = Math.round(g.count / max * 100) + "%"; bar.append(f);
+      li.append(bar, el("span", `${g.count} conn · ${g.remote}:${g.port}`, "mono")); return li; }));
     $("raw").querySelector("tbody").replaceChildren(...c.rows.map(r => { const tr = el("tr");
       [r.name, r.pid, r.remote, r.port, r.state].forEach(v => tr.append(el("td", v))); return tr; }));
     $("adminnote").classList.toggle("hidden", !c.restricted);
@@ -143,11 +145,14 @@ const colour = ms => ms == null ? "#888" : ms < 100 ? "#39ff88" : ms < 250 ? "#f
 async function tickMap() {
   const rows = await j("/api/latency"), m = $("map");
   m.querySelectorAll(".pt").forEach(n => n.remove());
+  const chips = [];
   for (const r of rows) {
-    const x = r.lon + 180, y = 90 - r.lat, g = svg("g", { class: "pt" });
-    g.append(svg("circle", { cx: x, cy: y, r: 1.6, fill: colour(r.ms) }));
-    const t = svg("text", { x: x + 2.5, y: y + 1 }); t.textContent = `${r.city} ${r.ms == null ? "–" : Math.round(r.ms) + " ms"}`; g.append(t); m.append(g);
+    const g = svg("g", { class: "pt" }), c = svg("circle", { cx: r.lon + 180, cy: 90 - r.lat, r: 1.6, fill: colour(r.ms) });
+    const t = svg("title", {}); t.textContent = `${r.city} ${r.ms == null ? "no reply" : Math.round(r.ms) + " ms"}`; c.append(t); g.append(c); m.append(g);
+    const chip = el("div", null, "chip"), dot = el("i"); dot.style.background = colour(r.ms);
+    chip.append(dot, el("span", r.city), el("span", r.ms == null ? "–" : Math.round(r.ms) + " ms", "mono")); chip.lastChild.style.color = colour(r.ms); chips.push(chip);
   }
+  $("chips").replaceChildren(...chips);
 }
 
 async function tickProt() {
@@ -186,3 +191,9 @@ $("tform").onsubmit = async e => {
 
 setInterval(tickMap, 10000); setInterval(tickProt, 10000); setInterval(tickSpeed, 10000);
 tickMap(); tickProt(); tickSpeed();
+
+// ---- Colours: cycle themes, remembered on this PC ----
+const THEMES = ["emerald", "ocean", "amber", "violet"];
+const setTheme = t => { document.body.dataset.theme = t; localStorage.setItem("np-theme", t); $("b-colours").textContent = "Colours: " + t; };
+setTheme(THEMES.includes(localStorage.getItem("np-theme")) ? localStorage.getItem("np-theme") : "emerald");
+$("b-colours").onclick = () => setTheme(THEMES[(THEMES.indexOf(document.body.dataset.theme) + 1) % THEMES.length]);

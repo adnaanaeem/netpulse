@@ -25,33 +25,34 @@
     <div class="panel" data-p="ping"><h2>Ping <small id="pingnote"></small><button class="ex" data-ex="ping">Explain this</button></h2>
       <p class="exbox hidden"></p><ul id="ping" class="list"></ul></div>
     <div class="panel detail"><h2>Outage history</h2><ul id="outages" class="list"></ul></div>
+    <div class="panel"><h2>Alerts</h2><ul id="alerts" class="list"></ul></div>
   </section>
   <section class="col mid">
     <div class="panel" data-p="map"><h2>Response time to the world <small>from this PC, approximate</small><button class="ex" data-ex="map">Explain this</button></h2>
       <p class="exbox hidden"></p>
-      <svg id="map" viewBox="0 8 360 140" preserveAspectRatio="xMidYMid meet"></svg></div>
-    <div class="panel grow" data-p="programs"><h2>Programs online now <small id="pcount"></small><button class="ex" data-ex="programs">Explain this</button></h2>
+      <svg id="map" viewBox="0 8 360 140" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World map with measured response times"></svg>
+      <div id="chips" class="chips"></div></div>
+    <div class="panel" data-p="programs"><h2>Programs online now <small id="pcount"></small><button class="ex" data-ex="programs">Explain this</button></h2>
       <p class="exbox hidden"></p>
-      <ul id="groups" class="list"></ul>
+      <ul id="groups" class="list bars"></ul>
       <button id="rawbtn" class="link detail">Show details</button>
       <table id="raw" class="hidden"><thead><tr><th>Program</th><th>PID</th><th>Remote</th><th>Port</th><th>State</th></tr></thead><tbody></tbody></table>
       <p id="adminnote" class="note hidden">Some programs are hidden from a normal user. Run NetPulse as administrator to see their names.</p></div>
-  </section>
-  <section class="col">
     <div class="panel" data-p="speed"><h2>Internet speed <button class="ex" data-ex="speed">Explain this</button></h2>
       <p class="exbox hidden"></p>
       <div class="two"><div><small>Download</small><b id="sdl" class="big">–</b></div><div><small>Upload</small><b id="sul" class="big up">–</b></div></div>
       <small id="sat">Not tested yet. Click Test speed.</small></div>
+  </section>
+  <section class="col">
     <div class="panel grow" data-p="devices"><h2>Devices online <small id="dcount"></small> <small id="verdicts"></small><button class="ex" data-ex="devices">Explain this</button></h2>
-      <p class="exbox hidden"></p><p id="scannote" class="note"></p><p id="rstate" class="note">Router not connected</p><ul id="devices" class="list"></ul>
+      <p class="exbox hidden"></p><p id="scannote" class="note"></p><p id="rstate" class="note">Router not connected</p><ul id="devices" class="list devs"></ul>
       <p class="note">Data use per device can't be measured from this PC: only your router sees other devices' traffic.</p></div>
-    <div class="panel"><h2>Alerts</h2><ul id="alerts" class="list"></ul></div>
   </section>
 </main>
 <nav>
   <button id="b-speed">Test speed</button><button id="b-trace">Traceroute</button><button id="b-netstat">Netstat</button>
   <button id="b-simple">Simple view</button><button id="b-names">Hide names</button><button id="b-full">Full screen</button>
-  <button id="b-edit">Name devices</button><button id="b-router">Connect router</button><button id="b-scan">Scan now</button><button disabled title="Phase 3">Colours</button><button id="b-learn">Learn</button>
+  <button id="b-edit">Name devices</button><button id="b-router">Connect router</button><button id="b-scan">Scan now</button><button id="b-colours">Colours</button><button id="b-learn">Learn</button>
 </nav>
 <dialog id="rdlg"><h2>Connect to your router</h2>
   <p class="note">Type the router admin login here (not into chat). It is sent only to your router on your home network. NetPulse only reads the device list; it changes nothing on the router. Too many wrong passwords can lock the router for a while, so type carefully.</p>
