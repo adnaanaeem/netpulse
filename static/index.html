@@ -54,11 +54,12 @@
   <button id="b-edit">Name devices</button><button id="b-router">Connect router</button><button id="b-scan">Scan now</button><button disabled title="Phase 3">Colours</button><button id="b-learn">Learn</button>
 </nav>
 <dialog id="rdlg"><h2>Connect to your router</h2>
-  <p class="note">Type the router admin login here (not into chat). It is kept in memory only, sent only to your router on your home network, and forgotten when NetPulse closes. NetPulse only reads the device list; it changes nothing on the router. Too many wrong passwords can lock the router for a while, so type carefully.</p>
+  <p class="note">Type the router admin login here (not into chat). It is sent only to your router on your home network. NetPulse only reads the device list; it changes nothing on the router. Too many wrong passwords can lock the router for a while, so type carefully.</p>
   <form id="rform" class="rf"><input id="ruser" value="admin" maxlength="64" autocomplete="off" aria-label="Router username">
     <input id="rpass" type="password" maxlength="128" autocomplete="off" placeholder="Router password" aria-label="Router password">
     <button type="submit">Connect</button></form>
-  <pre id="rlog"></pre><div class="end"><button id="rdisc">Disconnect</button> <button id="rclose">Close</button></div></dialog>
+  <label class="note"><input id="rrem" type="checkbox" checked> Remember on this PC and connect automatically next time (kept in Windows Credential Manager, encrypted for your Windows account)</label>
+  <pre id="rlog"></pre><div class="end"><button id="rdisc">Disconnect &amp; forget login</button> <button id="rclose">Close</button></div></dialog>
 <dialog id="tool"><h2 id="ttitle"></h2>
   <form id="tform" method="dialog" class="hidden"><input id="thost" placeholder="example.com or 8.8.8.8" maxlength="253" autocomplete="off"><button type="submit" value="go">Run</button></form>
   <pre id="tout"></pre><div class="end"><button id="tclose">Close</button></div></dialog>

@@ -21,7 +21,9 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 async def guard(request: Request, call_next):
     if not security.host_ok(request.headers.get("host")) or not security.origin_ok(request.headers.get("origin")):
         return JSONResponse({"error": "forbidden"}, status_code=403)
-    return await call_next(request)
+    resp = await call_next(request)
+    resp.headers["Cache-Control"] = "no-cache"  # always revalidate so updates show after a restart
+    return resp
 
 
 @app.get("/api/state")
@@ -63,6 +65,7 @@ def verdict(mac: str, verdict: str = Body(embed=True)):
 class RouterLogin(BaseModel):
     username: str = "admin"
     password: str
+    remember: bool = True
 
 
 @app.post("/api/router/connect")
@@ -74,12 +77,15 @@ def router_connect(b: RouterLogin):
         raise HTTPException(400, "Enter the router's username and password.")
     router.connect(mon.gateway, b.username, b.password)
     if router.status["connected"]:
+        if b.remember:
+            router.save_login(b.username, b.password)
         mon.scan_now()
     return router.status
 
 
 @app.get("/api/router/status")
 def router_status():
+    router.status["saved"] = router.load_login() is not None
     return {**router.status, "gateway": mon.gateway}
 
 

@@ -107,6 +107,8 @@ class Monitor:
             time.sleep(60)
 
     def merge_router(self):
+        ln = netinfo.local_network()
+        router.ensure(self.gateway, ln[1] if ln else None)  # auto-login with the saved password
         if not router.status["connected"]:
             return
         for d in router.devices():

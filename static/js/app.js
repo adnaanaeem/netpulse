@@ -88,7 +88,7 @@ const toggle = (id, fn) => $(id).onclick = e => fn(e.currentTarget);
 let routerGw = null;
 async function tickRouter() {
   const r = await j("/api/router/status"); routerGw = r.gateway;
-  $("rstate").textContent = r.connected ? `Router connected · ${r.devices} devices read` : "Router not connected";
+  $("rstate").textContent = r.connected ? `Router connected · ${r.devices} devices read` : r.saved ? "Router: reconnecting with saved login…" : "Router not connected";
   $("rstate").className = r.connected ? "ok" : "note";
   $("b-router").textContent = r.connected ? "Router ✓" : "Connect router";
   $("rlog").textContent = r.message + (r.log.length ? "\n\nPages checked:\n" + r.log.join("\n") : "") + (r.tags.length ? "\n\nMAC-filter pages seen: " + r.tags.join(", ") : "");
@@ -99,7 +99,7 @@ $("rdisc").onclick = async () => { await j("/api/router/disconnect", {}); tickRo
 $("rform").onsubmit = async e => {
   e.preventDefault(); $("rlog").textContent = "Connecting…";
   const r = await fetch("/api/router/connect", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: $("ruser").value || "admin", password: $("rpass").value }) });
+    body: JSON.stringify({ username: $("ruser").value || "admin", password: $("rpass").value, remember: $("rrem").checked }) });
   $("rpass").value = ""; // never keep it in the page
   if (!r.ok) { $("rlog").textContent = (await r.json()).detail; return; }
   await tickRouter(); setTimeout(tickRouter, 12000);

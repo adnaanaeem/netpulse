@@ -96,3 +96,22 @@ def test_router_connect_needs_gateway(client, monkeypatch):
     monkeypatch.setattr(mon, "gateway", "8.8.8.8")  # public address: must be refused
     r = client.post("/api/router/connect", json={"password": "x"})
     assert r.status_code == 400
+
+
+def test_router_auto_reconnect(monkeypatch):
+    import ipaddress as ip
+    from netpulse.collectors import router
+    net = ip.ip_network("192.168.1.0/24")
+    calls = []
+    monkeypatch.setattr(router, "load_login", lambda: ("admin", "pw"))
+    monkeypatch.setattr(router, "connect", lambda h, u, p: calls.append((h, u)))
+    router.status["connected"] = False
+    router._auto.update(last=0.0, rejected=False)
+    assert router.ensure("192.168.1.1", net, now=1000)           # first try uses the saved login
+    assert not router.ensure("192.168.1.1", net, now=1100)       # rate limited (5 min)
+    assert router.ensure("192.168.1.1", net, now=1400)
+    router._auto["rejected"] = True
+    assert not router.ensure("192.168.1.1", net, now=9999)       # wrong saved password: never hammer the router
+    router._auto.update(last=0.0, rejected=False)
+    assert not router.ensure("8.8.8.8", net, now=9999)           # only ever the private gateway
+    assert calls == [("192.168.1.1", "admin")] * 2

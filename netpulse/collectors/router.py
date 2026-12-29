@@ -1,5 +1,6 @@
 """Read-only client for a ZTE web-UI router (ZTE firmware family). Credentials live in memory only and go only to the gateway."""
 import hashlib
+import json as _json
 import http.cookiejar
 import ipaddress
 import json
@@ -13,8 +14,55 @@ from ..parsers.zte import parse_instances
 _SKIP = re.compile(r"reset|reboot|restart|upgrade|restore|factory|logout|backup|password|passwd|delete|remove", re.I)
 _WANT = re.compile(r"lan|wlan|dhcp|dev|host|client|mac|access|assoc|topo|wifi|filter|block|parent", re.I)
 
-status = {"connected": False, "message": "Not connected", "devices": 0, "tags": [], "log": [], "at": None}
+status = {"saved": False, "connected": False, "message": "Not connected", "devices": 0, "tags": [], "log": [], "at": None}
 _sess: dict = {}
+_RETRY_S = 300       # never re-login more often than this: wrong logins can lock the router
+_auto = {"last": 0.0, "rejected": False}
+
+
+# --- saved login: Windows Credential Manager (encrypted for this Windows user), never a plain file -----------
+def save_login(username: str, password: str):
+    try:
+        import keyring
+        keyring.set_password("NetPulse", "router", _json.dumps({"u": username, "p": password}))
+        status["saved"] = True
+    except Exception as e:  # no usable credential store: still works for this session
+        status["saved"] = False
+        status["message"] += f" (could not save login: {e})"
+
+
+def load_login() -> tuple[str, str] | None:
+    try:
+        import keyring
+        raw = keyring.get_password("NetPulse", "router")
+        d = _json.loads(raw) if raw else None
+        return (d["u"], d["p"]) if d else None
+    except Exception:
+        return None
+
+
+def forget_login():
+    try:
+        import keyring
+        keyring.delete_password("NetPulse", "router")
+    except Exception:
+        pass
+    status["saved"] = False
+    _auto["rejected"] = False
+
+
+def ensure(host: str | None, my_net, now: float | None = None) -> bool:
+    """Reconnect with the saved login if we are not connected. One try per 5 minutes; none after a rejected password."""
+    now = time.time() if now is None else now
+    if status["connected"] or _auto["rejected"] or not gateway_ok(host, my_net) or now - _auto["last"] < _RETRY_S:
+        return False
+    creds = load_login()
+    status["saved"] = creds is not None
+    if not creds:
+        return False
+    _auto["last"] = now
+    connect(host, *creds)
+    return True
 
 
 def password_hash(password: str, token: str) -> str:
@@ -56,14 +104,18 @@ def connect(host: str, username: str, password: str) -> dict:
             raise ValueError("Router rejected the login (wrong username or password, or it is temporarily locked)")
         _sess.update(host=host, token=data.get("sess_token"))
         status.update(connected=True, message="Connected", at=time.time())
+        _auto["rejected"] = False
     except Exception as e:
         _sess.clear()
+        _auto["rejected"] = "rejected" in str(e)  # saved password no longer works: stop retrying until the user re-enters it
         status.update(connected=False, message=f"Could not log in: {e}")
     return status
 
 
 def disconnect():
+    """Disconnect and forget the saved login."""
     _sess.clear()
+    forget_login()
     status.update(connected=False, message="Not connected", devices=0)
 
 
@@ -82,12 +134,20 @@ def devices() -> list[dict]:
             except OSError:
                 continue
             devs = parse_instances(xml)
-            log.append(f"{tag}: {len(xml)} bytes, {len(devs)} devices")
+            for d in devs:  # a WLAN page only lists Wi-Fi clients
+                if not d["link"] and "wlan" in tag.lower():
+                    d["link"] = "Wi-Fi"
+            # field names only (never values) so format problems can be diagnosed without exposing data
+            first = re.search(r"<Instance>(.*?)</Instance>", xml, re.S)
+            hint = ("; fields: " + ",".join(re.findall(r"<ParaName>([^<]*)</ParaName>", first.group(1)))) if devs and first else ""
+            err = re.search(r"<IF_ERRORSTR>([^<]*)", xml) if len(xml) < 600 else None
+            log.append(f"{tag}: {len(xml)} bytes, {len(devs)} devices{hint}" + (f"; reply: {err.group(1)}" if err else ""))
             for d in devs:
                 found.setdefault(d["mac"], d)
     except Exception as e:
         log.append(f"error: {e}")
     status.update(log=log[-40:], devices=len(found), at=time.time())
     if not found and status["connected"]:
-        status["message"] = "Logged in, but no device list was found on this router model (see log)"
+        _sess.clear()  # most likely the router ended our session; ensure() logs in again (rate-limited)
+        status.update(connected=False, message="Session ended or no device list found; will retry with the saved login")
     return list(found.values())
