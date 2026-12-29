@@ -65,3 +65,16 @@ main{flex:none;align-items:start}
 .devs li{padding:8px;border-left:3px solid transparent}
 .devs li.v-unk{background:rgba(255,77,77,.09);border-left-color:rgba(255,107,107,.55)}
 .devs li.v-bad{background:rgba(255,77,77,.2);border-left-color:#ff6b6b}
+/* buttons as in the design */
+nav button{min-height:44px;padding:10px 18px;border-radius:10px;font:500 14px "Segoe UI",system-ui,sans-serif;background:var(--panel);color:var(--text);border:1px solid var(--line)}
+nav button:hover:not(:disabled){background:var(--btnh)}
+nav button.on{background:var(--glow);color:#04110a;border-color:var(--glow);font-weight:600}
+button.ex{min-height:32px;padding:4px 10px;border-radius:8px;font:500 12px "Segoe UI",system-ui,sans-serif;background:transparent;color:#9cc2ad;border:1px solid var(--line)}
+button.ex:hover{background:var(--btnh);color:var(--text)}
+.cb{min-height:32px;padding:4px 10px;border-radius:8px;font:500 12px "Segoe UI",system-ui,sans-serif;background:transparent;color:var(--text);border:1px solid var(--line)}
+.cb:hover{background:var(--btnh)}
+.cb.t.on{background:#39ff88;color:#04110a;border-color:#39ff88}
+.cb.x{color:#ff9a9a;border-color:#ff6b6b66}.cb.x:hover{background:#ff6b6b22}
+.cb.x.on{background:#ff6b6b;color:#04110a;border-color:#ff6b6b}
+.acts{gap:6px;max-width:none;justify-content:flex-start;flex-basis:100%}
+button:focus-visible{outline:2px solid var(--glow);outline-offset:2px}

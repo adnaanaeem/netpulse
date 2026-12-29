@@ -74,10 +74,10 @@ async function tickDevices() {
       const detail = [x.kind && x.kind !== "Unknown" ? x.kind : null, x.vendor, x.model].filter(Boolean).join(" · ");
       left.append(el("span", detail || "Type unknown (device doesn't announce itself)", "kind nm"));
       const act = el("span", null, "acts"), set = v => async () => { await j(`/api/devices/${x.mac}/verdict`, { verdict: v }); tickDevices(); };
-      const btn = (label, v, cls) => { const t = el("span", label, "tag " + cls + (x.trusted === (v === "mine" ? 1 : -1) ? " on" : "")); t.onclick = set(x.trusted === (v === "mine" ? 1 : -1) ? "unreviewed" : v); return t; };
-      const rn = el("span", "Rename", "tag"); rn.onclick = () => { editMac = x.mac; tickDevices(); };
+      const btn = (label, v, cls) => { const t = el("button", label, "cb " + cls + (x.trusted === (v === "mine" ? 1 : -1) ? " on" : "")); t.type = "button"; t.onclick = set(x.trusted === (v === "mine" ? 1 : -1) ? "unreviewed" : v); return t; };
+      const rn = el("button", "Rename", "cb"); rn.type = "button"; rn.onclick = () => { editMac = x.mac; tickDevices(); };
       act.append(btn("Mine", "mine", "t"), btn("Not mine", "not_mine", "x"), rn);
-      if (x.trusted === -1) { const h = el("span", "Block…", "tag x"); h.onclick = () => showBlock(x); act.append(h); }
+      if (x.trusted === -1) { const h = el("button", "Block…", "cb x"); h.type = "button"; h.onclick = () => showBlock(x); act.append(h); }
       li.append(left, act); return li;
     }));
   } catch { }
