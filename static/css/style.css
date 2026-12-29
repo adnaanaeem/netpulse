@@ -86,3 +86,7 @@ button:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
 /* every device row: buttons on their own line, right-aligned, same columns in every row */
 .devs li .acts{flex:0 0 100%;margin-left:0;justify-content:flex-end}
 .cb.ph{visibility:hidden}
+.suggest{border:1px solid #ff6b6b88;background:rgba(255,77,77,.07);border-radius:10px;padding:10px 12px;margin:8px 0}
+.suggest h3{margin:0 0 2px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#ff9a9a}
+.sg{padding:8px 0;border-top:1px solid #ff6b6b44}.sg ul{margin:4px 0 6px 18px;padding:0;font-size:13px;color:#ffd0d0}
+.sg .acts{display:flex;gap:6px;justify-content:flex-end}

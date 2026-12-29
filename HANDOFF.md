@@ -115,3 +115,9 @@ User checks Phase 1 in browser (http://127.0.0.1:8765/), then start Phase 2. Ope
 ## 14. UI redesign applied (2026-12-29)
 - Design canvas (Claude artifact 'NetPulse dashboard') was approved and applied to static/index.html, css/style.css, js/app.js with live data. Layout: left = Traffic, Protection, Ping, Outage history, Alerts; middle = world map (dots + city chips), Programs (with bars), Internet speed; right = Devices. Page now scrolls as a whole (no per-column scrolling); 2 columns under 1180 px, 1 under 760 px.
 - Colours button cycles 4 themes (emerald, ocean, amber, violet) via `body[data-theme]` CSS variables, saved in localStorage; the red outage state overrides any theme. Learn opens every Explain box. Alerts list shows the latest 8.
+
+## 15. Blocking groundwork + suggestions (2026-12-29)
+- 'Suggested to block' box above the device list (netpulse/suggest.py): flags Not mine devices, and unconfirmed devices with 2+ weak signs (new < 24 h, no name, unknown type). Never suggests Mine devices, this PC or the router. Wording says these are suggestions, not proof.
+- Block... is offered on every device except this PC and the router (API field `role`). It still only shows manual MAC-filter steps.
+- Added read-only `GET /api/router/inspect?tag=` (router.inspect) that returns field names/structure of a router page (menuView + menuData), refusing reset/reboot/etc. names. PURPOSE: after the user reconnects the router (Connect router, Remember ticked), inspect tags `filterCriteria` and `parentCtrl` (and any other MAC-filter page found in the dialog log), read how the filter form is submitted, then build one-click blocking WITH a confirm dialog, a guard against blocking this PC/the router, and no change of filter mode (never switch to allow-list). NOT built yet: waiting for the user to reconnect the router.
+- Closed connections (PID 0, TIME_WAIT) are no longer labelled 'needs admin' and are not counted as programs.

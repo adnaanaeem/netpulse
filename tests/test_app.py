@@ -134,3 +134,14 @@ def test_router_inspect_refuses_when_disconnected_or_bad_tag(client):
             assert client.get("/api/router/inspect", params={"tag": bad}).status_code == 400
     finally:
         router._sess.clear()
+
+
+def test_block_suggestions():
+    from netpulse.suggest import reasons
+    now = 1_000_000.0
+    base = {"role": None, "trusted": 0, "first_seen": now - 600, "custom_name": None, "router_name": None, "name": None, "kind": "Unknown", "vendor": None}
+    assert len(reasons(base, now)) == 3                                   # new + no name + unknown type
+    assert reasons({**base, "trusted": 1}, now) == []                     # marked Mine: never suggested
+    assert reasons({**base, "role": "router"}, now) == []                 # router / this PC: never suggested
+    assert reasons({**base, "trusted": -1}, now) == ["You marked this device as not yours"]
+    assert reasons({**base, "first_seen": now - 10 * 86400, "name": "Galaxy"}, now) == []   # one weak sign only: no suggestion

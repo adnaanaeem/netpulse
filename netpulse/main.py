@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db, security
-from . import explain as ex
+from . import explain as ex, suggest
 from pydantic import BaseModel
 
 from .collectors import connections, netinfo, router, tools
@@ -45,6 +45,7 @@ def list_devices():
     rows = db.q("SELECT * FROM devices ORDER BY last_seen DESC, ip")
     for r in rows:  # this PC and the router must never be offered for blocking
         r["role"] = "this_pc" if r["mac"] == me else "router" if r["ip"] == mon.gateway else None
+        r["suggest"] = suggest.reasons(r, time.time())
     return rows
 
 

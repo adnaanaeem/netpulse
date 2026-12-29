@@ -57,6 +57,7 @@ async function tickDevices() {
     d.sort((a, b) => rank(a) - rank(b));
     const n = v => d.filter(x => x.trusted === v).length;
     $("verdicts").textContent = `${n(1)} mine · ${n(0)} to review · ${n(-1)} not mine`;
+    renderSuggestions(d);
     // Known = marked Mine; Unknown = still to review or marked Not mine
     const known = d.filter(x => x.trusted === 1), cnt = { all: d.length, known: known.length, unknown: d.length - known.length };
     document.querySelectorAll("#dfilter .cb").forEach(b => { b.classList.toggle("on", b.dataset.f === devFilter); b.textContent = `${b.dataset.f[0].toUpperCase()}${b.dataset.f.slice(1)} (${cnt[b.dataset.f]})`; });
@@ -85,6 +86,21 @@ async function tickDevices() {
       li.append(left, act); return li;
     }));
   } catch { }
+}
+
+function renderSuggestions(d) {
+  const box = $("suggest"), sug = d.filter(x => x.suggest && x.suggest.length);
+  box.classList.toggle("hidden", !sug.length);
+  box.replaceChildren(...(sug.length ? [el("h3", `Suggested to block (${sug.length})`),
+    el("p", "These are suggestions, not proof: a new phone can look like this too. Check each one before you block it.", "note")] : []),
+    ...sug.map(x => {
+      const card = el("div", null, "sg"), top = el("div");
+      top.append(el("b", x.custom_name || x.router_name || x.name || "Unknown device", "nm"), el("small", `  ${x.ip} · MAC ${x.mac.toUpperCase().replaceAll("-", ":")}`, "nm"));
+      const ul = el("ul"); x.suggest.forEach(r => ul.append(el("li", r)));
+      const acts = el("div", null, "acts"), mine = el("button", "It's mine", "cb t"), blk = el("button", "Block…", "cb x");
+      mine.type = blk.type = "button";
+      mine.onclick = async () => { await j(`/api/devices/${x.mac}/verdict`, { verdict: "mine" }); tickDevices(); };
+      blk.onclick = () => showBlock(x); acts.append(mine, blk); card.append(top, ul, acts); return card; }));
 }
 
 function showBlock(x) {
