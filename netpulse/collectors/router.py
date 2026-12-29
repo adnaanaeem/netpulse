@@ -151,3 +151,30 @@ def devices() -> list[dict]:
         _sess.clear()  # most likely the router ended our session; ensure() logs in again (rate-limited)
         status.update(connected=False, message="Session ended or no device list found; will retry with the saved login")
     return list(found.values())
+
+
+_TAG = re.compile(r"^[A-Za-z0-9_.]{1,64}$")
+
+
+def inspect(tag: str) -> dict:
+    """Read-only look at one router page: field names and structure only (GET requests, nothing is changed)."""
+    if not _sess.get("host"):
+        raise ValueError("Router is not connected")
+    if not _TAG.match(tag) or _SKIP.search(tag):
+        raise ValueError("That page name is not allowed")
+    out = {}
+    for kind in ("menuView", "menuData"):
+        try:
+            txt = _get(_sess["host"], f"/?_type={kind}&_tag={tag}")
+        except OSError as e:
+            out[kind] = {"error": str(e)}
+            continue
+        out[kind] = {
+            "bytes": len(txt),
+            "para_names": sorted(set(re.findall(r"<ParaName>([^<]*)</ParaName>", txt))),
+            "objects": sorted(set(re.findall(r"<(OBJ_[A-Z0-9_]+)>", txt)))[:20],
+            "form_fields": sorted(set(re.findall(r"""(?:name|id)=["']([A-Za-z0-9_.]+)["']""", txt)))[:80],
+            "other_tags": sorted(set(re.findall(r"_tag=([A-Za-z0-9_.]+)", txt)))[:40],
+            "reply": (re.search(r"<IF_ERRORSTR>([^<]*)", txt) or [None, None])[1] if len(txt) < 600 else None,
+        }
+    return out

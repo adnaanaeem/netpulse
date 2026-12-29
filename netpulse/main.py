@@ -94,6 +94,14 @@ def router_status():
     return {**router.status, "gateway": mon.gateway}
 
 
+@app.get("/api/router/inspect")
+def router_inspect(tag: str):
+    try:
+        return router.inspect(tag)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 @app.post("/api/router/disconnect")
 def router_disconnect():
     router.disconnect()

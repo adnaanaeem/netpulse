@@ -122,3 +122,15 @@ def test_closed_connections_not_listed_as_programs():
     rows = [{"name": "Closed connection (no program)", "pid": 0, "remote": "8.8.8.8", "port": 53, "state": "TIME_WAIT", "restricted": False},
             {"name": "chrome.exe", "pid": 5, "remote": "1.2.3.4", "port": 443, "state": "ESTABLISHED", "restricted": False}]
     assert [g["name"] for g in grouped(rows)] == ["chrome.exe"]
+
+
+def test_router_inspect_refuses_when_disconnected_or_bad_tag(client):
+    from netpulse.collectors import router
+    router.disconnect()
+    assert client.get("/api/router/inspect", params={"tag": "filterCriteria"}).status_code == 400   # not connected
+    router._sess["host"] = "192.168.1.1"
+    try:
+        for bad in ("../x", "a b", "factoryReset", "rebootNow", "x" * 80):
+            assert client.get("/api/router/inspect", params={"tag": bad}).status_code == 400
+    finally:
+        router._sess.clear()
