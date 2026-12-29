@@ -58,7 +58,7 @@ async function tickDevices() {
     const n = v => d.filter(x => x.trusted === v).length;
     $("verdicts").textContent = `${n(1)} mine · ${n(0)} to review · ${n(-1)} not mine`;
     fill($("devices"), d.map(x => {
-      const li = el("li"), left = el("span"), online = now - x.last_seen < 150;
+      const li = el("li", null, x.trusted === -1 ? "v-bad" : x.trusted === 0 ? "v-unk" : ""), left = el("span"), online = now - x.last_seen < 150;
       left.style.display = "block";
       if (editMode || editMac === x.mac) {
         const i = el("input", null, "rn"); i.value = x.custom_name || ""; i.placeholder = x.router_name || x.name || "Unknown"; i.maxLength = 40;

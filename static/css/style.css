@@ -61,3 +61,7 @@ main{grid-template-columns:1fr 1.5fr 1.1fr}
 main{flex:none;align-items:start}
 @media(max-width:1180px){main{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){main{grid-template-columns:1fr}}
+/* devices you have not confirmed are red-shaded: faint = still to review, strong = marked Not mine */
+.devs li{padding:8px;border-left:3px solid transparent}
+.devs li.v-unk{background:rgba(255,77,77,.09);border-left-color:rgba(255,107,107,.55)}
+.devs li.v-bad{background:rgba(255,77,77,.2);border-left-color:#ff6b6b}
