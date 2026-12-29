@@ -83,3 +83,6 @@ button:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
 /* device row: buttons sit on the right side of the box (below the text when the column is narrow) */
 .devs li>span:first-child{flex:1 1 200px;min-width:0}
 .devs li .acts{flex:0 0 auto;margin-left:auto;justify-content:flex-end;max-width:none}
+/* every device row: buttons on their own line, right-aligned, same columns in every row */
+.devs li .acts{flex:0 0 100%;margin-left:0;justify-content:flex-end}
+.cb.ph{visibility:hidden}

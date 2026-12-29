@@ -81,7 +81,7 @@ async function tickDevices() {
       const btn = (label, v, cls) => { const t = el("button", label, "cb " + cls + (x.trusted === (v === "mine" ? 1 : -1) ? " on" : "")); t.type = "button"; t.onclick = set(x.trusted === (v === "mine" ? 1 : -1) ? "unreviewed" : v); return t; };
       const rn = el("button", "Rename", "cb"); rn.type = "button"; rn.onclick = () => { editMac = x.mac; tickDevices(); };
       act.append(btn("Mine", "mine", "t"), btn("Not mine", "not_mine", "x"), rn);
-      if (!x.role) { const h = el("button", "Block…", "cb x"); h.type = "button"; h.onclick = () => showBlock(x); act.append(h); }
+      if (!x.role) { const h = el("button", "Block…", "cb x"); h.type = "button"; h.onclick = () => showBlock(x); act.append(h); } else { const ph = el("button", "Block…", "cb x ph"); ph.disabled = true; ph.tabIndex = -1; ph.setAttribute("aria-hidden", "true"); act.append(ph); } // keeps button columns aligned on the router and this PC
       li.append(left, act); return li;
     }));
   } catch { }
