@@ -80,3 +80,6 @@ button.ex:hover{background:var(--btnh);color:var(--text)}
 button:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
 .seg{display:flex;gap:6px;margin:8px 0 4px;flex-wrap:wrap}
 .seg .cb.on{background:var(--glow);color:#04110a;border-color:var(--glow);font-weight:600}
+/* device row: buttons sit on the right side of the box (below the text when the column is narrow) */
+.devs li>span:first-child{flex:1 1 200px;min-width:0}
+.devs li .acts{flex:0 0 auto;margin-left:auto;justify-content:flex-end;max-width:none}
