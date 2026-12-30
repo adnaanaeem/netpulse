@@ -190,3 +190,11 @@ User checks Phase 1 in browser (http://127.0.0.1:8765/), then start Phase 2. Ope
 - CI now also builds the Store variant, smoke-tests it (GUI subsystem, /api/about, Quit stops it) and uploads `NetPulse-Store-<version>.msix` as a workflow artifact (not attached to the public release: unsigned).
 - Privacy policy: docs/privacy.md, published with GitHub Pages from /docs at https://adnaanaeem.github.io/netpulse/privacy . Listing text and certification notes: packaging/store/listing.md.
 - Store submission steps are done in Partner Center by hand (owner approves the final Submit). Accepting the updated App Developer Agreement is the owner's decision.
+
+## 27. Microsoft Store submission (state on 2026-12-30)
+Product "NetPulse Home", Store ID 9NRJPNXZB491, draft Submission 1 in Partner Center.
+- Done: pricing (free, all markets), properties (Utilities + tools, privacy URL, support URLs), package (CI-built NetPulse-Store-0.1.1.msix, validated; `runFullTrust` warning is expected and reviewed at certification), Store listing text + 3 desktop screenshots, notes for certification.
+- Age rating: questionnaire answered (all No, result 3+ / Everyone) but NOT saved: saving needs the owner to tick the IARC Terms of Use box themselves.
+- Not pressed: "Submit for certification" (owner decides). Publish option left at "as soon as it passes certification".
+- Packages over 10 MB cannot go through the browser tool's file upload; the page fetched the file from a temporary local server instead (stopped afterwards). Upload once only: two uploads create a duplicate-package error.
+- Listing screenshots must be uploaded one file per call.
