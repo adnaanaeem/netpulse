@@ -9,3 +9,4 @@ build/
 # local-only inputs
 2banner.webp
 Product PLans.txt
+installer-out/
