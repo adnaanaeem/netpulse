@@ -88,17 +88,17 @@ jobs:
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; throw "Quit did not stop the Store variant" }
           "Store variant smoke test passed"
 
-      - name: Package for the Microsoft Store (MSIX, unsigned: Microsoft signs it)
+      - name: "Package for the Microsoft Store (MSIX, unsigned - Microsoft signs it)"
         shell: pwsh
         env:
           ID_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
           ID_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
           ID_DISPLAY: ${{ vars.MSIX_PUBLISHER_DISPLAY }}
         run: |
-          $args = @{ Source = "dist-store\NetPulse"; Version = "${{ steps.v.outputs.version }}.0"; Out = "NetPulse-Store-${{ steps.v.outputs.version }}.msix" }
-          if ($env:ID_NAME) { $args.IdentityName = $env:ID_NAME; $args.Publisher = $env:ID_PUBLISHER; $args.PublisherDisplay = $env:ID_DISPLAY }
+          $params = @{ Source = "dist-store\NetPulse"; Version = "${{ steps.v.outputs.version }}.0"; Out = "NetPulse-Store-${{ steps.v.outputs.version }}.msix" }
+          if ($env:ID_NAME) { $params.IdentityName = $env:ID_NAME; $params.Publisher = $env:ID_PUBLISHER; $params.PublisherDisplay = $env:ID_DISPLAY }
           else { "No Store identity is configured: building with a placeholder identity (cannot be submitted)." }
-          .\packaging\msix\build_msix.ps1 @args
+          .\packaging\msix\build_msix.ps1 @params
 
       - uses: actions/upload-artifact@v4
         with:
