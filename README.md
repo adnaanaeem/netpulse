@@ -1,5 +1,6 @@
 <p align="center">
   <a href="https://github.com/adnaanaeem/netpulse/releases/latest"><img src="https://img.shields.io/badge/Download-NetPulse%20for%20Windows-39ff88?style=for-the-badge&logo=windows&logoColor=black" alt="Download NetPulse for Windows"></a>
+  <a href="https://apps.microsoft.com/detail/9NRJPNXZB491"><img src="https://img.shields.io/badge/Get%20it%20from-Microsoft%20Store-0078d4?style=for-the-badge&logo=microsoft&logoColor=white" alt="Get NetPulse Home from the Microsoft Store"></a>
 </p>
 <p align="center">
   <img src="https://img.shields.io/github/v/release/adnaanaeem/netpulse?label=latest&color=1d5c36" alt="Latest release">

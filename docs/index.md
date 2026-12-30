@@ -2,7 +2,7 @@
 
 A home network dashboard for Windows 10 and 11. It runs on your PC, opens in your browser, and explains what it shows in plain English. No accounts, no telemetry.
 
-[**Download NetPulse for Windows**](https://github.com/adnaanaeem/netpulse/releases/latest) · [Privacy policy](privacy) · [Source code](https://github.com/adnaanaeem/netpulse)
+[**Download NetPulse for Windows**](https://github.com/adnaanaeem/netpulse/releases/latest) · [**Get it from the Microsoft Store**](https://apps.microsoft.com/detail/9NRJPNXZB491) · [Privacy policy](privacy) · [Source code](https://github.com/adnaanaeem/netpulse)
 
 ![The NetPulse dashboard](screenshots/dashboard.png)
 
