@@ -9,7 +9,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from ..parsers.zte import parse_instances
+from ..parsers.zte import norm_mac, parse_acl_state, parse_instances, plan_block, plan_unblock
 
 _SKIP = re.compile(r"reset|reboot|restart|upgrade|restore|factory|logout|backup|password|passwd|delete|remove", re.I)
 _WANT = re.compile(r"lan|wlan|dhcp|dev|host|client|mac|access|assoc|topo|wifi|filter|block|parent", re.I)
@@ -192,3 +192,67 @@ def inspect(tag: str, grep: str | None = None, data: str | None = None) -> dict:
         except OSError as e:
             out["data"] = {"error": str(e)}
     return out
+
+
+# --- Wi-Fi MAC filter (blocking). Every write is a confirmed, narrow change; see plan_block for the safety rules. ---
+def _tokens(page: str) -> list[str]:
+    """The router's start page carries the session token as a \\xNN-escaped JS string; the first one is the live one."""
+    found = re.findall(r'_sessionTmpToken\s*=\s*"((?:\\x[0-9a-fA-F]{2})+)"', page)
+    return list(dict.fromkeys(re.sub(r"\\x([0-9a-fA-F]{2})", lambda m: chr(int(m.group(1), 16)), t) for t in found))
+
+
+def _reply(txt: str) -> str:
+    m = re.search(r'IF_ERRORSTR"?\s*[:>]\s*"?([A-Za-z_]+)', txt)
+    return m.group(1) if m else "NoReply"
+
+
+def _post(tag: str, fields: dict) -> str:
+    host, last = _sess["host"], "NoToken"
+    for tok in _tokens(_get(host, "/")):  # a fresh token per change
+        body = urllib.parse.urlencode([*fields.items(), ("_sessionTOKEN", tok)]).encode()
+        req = urllib.request.Request(f"http://{host}/?_type=menuData&_tag={tag}", data=body,
+                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
+        last = _reply(_open(host).open(req, timeout=15).read().decode("utf-8", "replace"))
+        if last != "SessionTimeout":
+            break
+    return last
+
+
+def acl_state() -> dict:
+    if not _sess.get("host"):
+        raise ValueError("Router is not connected")
+    host = _sess["host"]
+    _get(host, "/?_type=menuView&_tag=wlanAdvanced")  # open the page first, as a browser does
+    return parse_acl_state(_get(host, "/?_type=menuData&_tag=wlan_macfilteraclpolicy_lua.lua"),
+                           _get(host, "/?_type=menuData&_tag=wlan_macfilterrule_lua.lua"))
+
+
+def block(mac: str, dry_run: bool = True) -> dict:
+    state = acl_state()
+    plan = plan_block(state, mac)
+    if dry_run or not (plan["add_rule"] or plan["set_ban"]):
+        return {"done": False, "plan": plan, "already": not (plan["add_rule"] or plan["set_ban"])}
+    mc = norm_mac(mac).replace("-", ":")
+    steps = [("wlan_macfilterrule_lua.lua", {"IF_ACTION": "Apply", "_InstID": "-1", "Interface": ap, "MACAddress": mc}) for ap in plan["add_rule"]]
+    steps += [("wlan_macfilteraclpolicy_lua.lua", {"IF_ACTION": "Apply", "_InstID": ap, "ACLPolicy": "Ban"}) for ap in plan["set_ban"]]
+    for tag, f in steps:  # rules first, then the black-list switch; stop at the first error rather than half-apply silently
+        r = _post(tag, f)
+        if r != "SUCC":
+            return {"done": False, "plan": plan, "error": f"Router answered '{r}' for {f.get('Interface') or f['_InstID']}"}
+    after = plan_block(acl_state(), mac)
+    return {"done": not (after["add_rule"] or after["set_ban"]), "plan": plan, "verified": not (after["add_rule"] or after["set_ban"])}
+
+
+def unblock(mac: str, dry_run: bool = True) -> dict:
+    ids = plan_unblock(acl_state(), mac)
+    if dry_run or not ids:
+        return {"done": False, "rules": len(ids)}
+    for rid in ids:
+        r = _post("wlan_macfilterrule_lua.lua", {"IF_ACTION": "Delete", "_InstID": rid})
+        if r != "SUCC":
+            return {"done": False, "rules": len(ids), "error": f"Router answered '{r}' for {rid}"}
+    return {"done": not plan_unblock(acl_state(), mac), "rules": len(ids)}
+
+
+def blocked_macs() -> list[str]:
+    return sorted({r["mac"] for r in acl_state()["rules"]})

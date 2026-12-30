@@ -77,12 +77,12 @@ async function tickDevices() {
       left.append(el("small", `  ${x.ip}${x.link ? " · " + x.link : ""}${x.rssi != null ? " · " + x.rssi + " dBm" : ""}`));
       left.append(el("small", `MAC ${x.mac.toUpperCase().replaceAll("-", ":")}${priv ? " (private Wi-Fi address)" : ""}`, "kind nm mono"));
       const detail = [x.kind && x.kind !== "Unknown" ? x.kind : null, x.vendor, x.model].filter(Boolean).join(" · ");
-      left.append(el("span", detail || "Type unknown (device doesn't announce itself)", "kind nm"));
+      left.append(el("span", (detail || "Type unknown (device doesn't announce itself)") + (blockedSet.has(x.mac) ? " · Blocked on your router" : ""), "kind nm"));
       const act = el("span", null, "acts"), set = v => async () => { await j(`/api/devices/${x.mac}/verdict`, { verdict: v }); tickDevices(); };
       const btn = (label, v, cls) => { const t = el("button", label, "cb " + cls + (x.trusted === (v === "mine" ? 1 : -1) ? " on" : "")); t.type = "button"; t.onclick = set(x.trusted === (v === "mine" ? 1 : -1) ? "unreviewed" : v); return t; };
       const rn = el("button", "Rename", "cb"); rn.type = "button"; rn.onclick = () => { editMac = x.mac; tickDevices(); };
       act.append(btn("Mine", "mine", "t"), btn("Not mine", "not_mine", "x"), rn);
-      if (!x.role) { const h = el("button", "Block…", "cb x"); h.type = "button"; h.onclick = () => showBlock(x); act.append(h); } else { const ph = el("button", "Block…", "cb x ph"); ph.disabled = true; ph.tabIndex = -1; ph.setAttribute("aria-hidden", "true"); act.append(ph); } // keeps button columns aligned on the router and this PC
+      if (!x.role) { const isB = blockedSet.has(x.mac), h = el("button", isB ? "Unblock…" : "Block…", isB ? "cb t" : "cb x"); h.type = "button"; h.onclick = () => openBlock(x); act.append(h); } else { const ph = el("button", "Block…", "cb x ph"); ph.disabled = true; ph.tabIndex = -1; ph.setAttribute("aria-hidden", "true"); act.append(ph); } // keeps button columns aligned on the router and this PC
       li.append(left, act); return li;
     }));
   } catch { }
@@ -100,7 +100,7 @@ function renderSuggestions(d) {
       const acts = el("div", null, "acts"), mine = el("button", "It's mine", "cb t"), blk = el("button", "Block…", "cb x");
       mine.type = blk.type = "button";
       mine.onclick = async () => { await j(`/api/devices/${x.mac}/verdict`, { verdict: "mine" }); tickDevices(); };
-      blk.onclick = () => showBlock(x); acts.append(mine, blk); card.append(top, ul, acts); return card; }));
+      blk.onclick = () => openBlock(x); acts.append(mine, blk); card.append(top, ul, acts); return card; }));
 }
 
 function showBlock(x) {
@@ -115,9 +115,9 @@ function showBlock(x) {
 function tickClock() { const n = new Date(); $("clock").textContent = n.toLocaleTimeString([], { hour12: false }); $("date").textContent = n.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }); }
 
 const toggle = (id, fn) => $(id).onclick = e => fn(e.currentTarget);
-let routerGw = null;
+let routerGw = null, routerOn = false, blockedSet = new Set();
 async function tickRouter() {
-  const r = await j("/api/router/status"); routerGw = r.gateway;
+  const r = await j("/api/router/status"); routerGw = r.gateway; routerOn = r.connected; tickBlocked();
   $("rstate").textContent = r.connected ? `Router connected · ${r.devices} devices read` : r.saved ? "Router: reconnecting with saved login…" : "Router not connected";
   $("rstate").className = r.connected ? "ok" : "note";
   $("b-router").textContent = r.connected ? "Router ✓" : "Connect router";
@@ -305,3 +305,42 @@ setTheme(THEMES.includes(localStorage.getItem("np-theme")) ? localStorage.getIte
 $("b-colours").onclick = () => setTheme(THEMES[(THEMES.indexOf(document.body.dataset.theme) + 1) % THEMES.length]);
 
 document.querySelectorAll("#dfilter .cb").forEach(b => b.onclick = () => { devFilter = b.dataset.f; localStorage.setItem("np-filter", devFilter); tickDevices(); });
+
+// ---- block / unblock on the router (Wi-Fi MAC filter): always shows the plan first, changes nothing until you confirm ----
+async function tickBlocked() {
+  if (!routerOn) { blockedSet = new Set(); return; }
+  try { blockedSet = new Set((await j("/api/router/blocked")).blocked); } catch { /* router busy */ }
+}
+const bdlg = $("bdlg"), say = (t, cls) => { const p = el("p", t, cls); $("bbody").append(p); return p; };
+const bullets = items => { const ul = el("ul"); items.forEach(t => ul.append(el("li", t))); $("bbody").append(ul); };
+$("bclose").onclick = () => bdlg.close();
+async function openBlock(x) {
+  if (!routerOn) return showBlock(x);                       // router not connected: manual steps only
+  const un = blockedSet.has(x.mac), name = x.custom_name || x.router_name || x.name || "Unknown device";
+  const call = async confirm => { const r = await fetch(`/api/router/${un ? "unblock" : "block"}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mac: x.mac, confirm }) }); return { ok: r.ok, d: await r.json() }; };
+  const done = (msg, tone) => { $("bbody").replaceChildren(); say(msg, tone); $("bconfirm").classList.add("hidden"); };
+  $("btitle").textContent = (un ? "Unblock " : "Block ") + name + "?"; $("bbody").replaceChildren(); say("Checking your router…", "note");
+  $("bconfirm").classList.add("hidden"); $("bmanual").classList.add("hidden"); $("bmanual").onclick = () => { bdlg.close(); showBlock(x); }; bdlg.showModal();
+  let r; try { r = await call(false); } catch { return done("Could not reach NetPulse.", "bad"); }
+  if (!r.ok) { done(r.d.detail || "Not possible right now.", "bad"); $("bmanual").classList.remove("hidden"); return; }
+  const d = r.d; $("bbody").replaceChildren();
+  say(`${name}  ·  MAC ${x.mac.toUpperCase().replaceAll("-", ":")}`, "nm");
+  if (un) { if (!d.rules) return done("This device is not on the router's block list.", "note"); say(`NetPulse will remove this device from the block list of ${d.rules} Wi-Fi network${d.rules > 1 ? "s" : ""}. It can then join again.`); }
+  else {
+    const p = d.plan, nm = ids => ids.map(i => p.names[i] || i).join(", ");
+    if (d.already) return done("This device is already blocked on all your Wi-Fi networks.", "ok");
+    say("NetPulse will change your router's Wi-Fi MAC filter like this:");
+    bullets([p.add_rule.length ? `Add this device to the block list of: ${nm(p.add_rule)}` : null, p.set_ban.length ? `Switch the filter to Black List (block only listed devices) on: ${nm(p.set_ban)}` : null,
+             p.skipped_allow.length ? `Not touched, because they use a white list (could lock people out): ${p.skipped_allow.join(", ")}` : null].filter(Boolean));
+    say("Your Wi-Fi may restart for a few seconds, which briefly disconnects every device, including this PC. This blocks one address only: a phone with a private Wi-Fi address can get round it by changing address. Changing the Wi-Fi password is stronger.", "note");
+  }
+  $("bconfirm").textContent = un ? "Unblock this device" : "Block this device"; $("bconfirm").classList.remove("hidden"); $("bconfirm").disabled = false;
+  $("bconfirm").onclick = async () => {
+    $("bconfirm").disabled = true; $("bbody").replaceChildren(); say("Applying… your Wi-Fi may restart for a few seconds.", "note");
+    let f; try { f = await call(true); } catch { f = { ok: false, d: { detail: "Lost contact while applying. Check the router." } }; }
+    const e = !f.ok ? f.d.detail : f.d.error;
+    if (e) { done("Not applied: " + e, "bad"); $("bmanual").classList.remove("hidden"); }
+    else done(f.d.done ? (un ? "Unblocked. The device can join your Wi-Fi again." : "Blocked and checked on the router. The device can no longer join your Wi-Fi.") : "The router accepted the change but it could not be confirmed. Check the router's MAC filter page.", f.d.done ? "ok" : "bad");
+    await tickBlocked(); tickDevices();
+  };
+}

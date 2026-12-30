@@ -96,3 +96,27 @@ def test_parse_wlan_never_returns_ssid():
     assert r == {"rx": 52.0, "tx": 413.0, "band": "5 GHz", "signal": 83}
     assert "MyHomeNetwork" not in str(r)
     assert parse_wlan("There is no wireless interface on the system.") == {}
+
+
+def test_block_plan_rules():
+    from netpulse.parsers.zte import plan_block, plan_unblock
+    state = {"aps": [{"id": "DEV.WIFI.AP1", "alias": "SSID1", "policy": "Disabled"},
+                     {"id": "DEV.WIFI.AP2", "alias": "SSID2", "policy": "Ban"},
+                     {"id": "DEV.WIFI.AP3", "alias": "SSID3", "policy": "Allow"}],
+             "rules": [{"id": "R1", "interface": "DEV.WIFI.AP2", "mac": "aa-bb-cc-dd-ee-01"}]}
+    p = plan_block(state, "AA:BB:CC:DD:EE:01")
+    assert p["set_ban"] == ["DEV.WIFI.AP1"]                       # only a Disabled network is switched to black list
+    assert p["add_rule"] == ["DEV.WIFI.AP1"]                      # AP2 already has this rule: no duplicate
+    assert p["skipped_allow"] == ["SSID3"]                        # white-list network is never touched
+    assert plan_block(state, "aa-bb-cc-dd-ee-02")["add_rule"] == ["DEV.WIFI.AP1", "DEV.WIFI.AP2"]
+    assert plan_unblock(state, "aa-bb-cc-dd-ee-01") == ["R1"] and plan_unblock(state, "aa-bb-cc-dd-ee-09") == []
+
+
+def test_acl_state_parse():
+    from netpulse.parsers.zte import parse_acl_state
+    pol = """<OBJ_WLAN_AP_ID><Instance><ParaName>_InstID</ParaName><ParaValue>DEV.WIFI.AP1</ParaValue><ParaName>Alias</ParaName><ParaValue>SSID1</ParaValue><ParaName>ACLPolicy</ParaName><ParaValue>Disabled</ParaValue></Instance>
+    <Instance><ParaName>_InstID</ParaName><ParaValue>DEV.WIFI.RD1</ParaValue><ParaName>Band</ParaName><ParaValue>2.4GHz</ParaValue></Instance></OBJ_WLAN_AP_ID>"""
+    rule = """<OBJ_ACLCFG_ID><Instance><ParaName>_InstID</ParaName><ParaValue>DEV.WIFI.ACL1</ParaValue><ParaName>Interface</ParaName><ParaValue>DEV.WIFI.AP1</ParaValue><ParaName>MACAddress</ParaName><ParaValue>AA:BB:CC:DD:EE:01</ParaValue></Instance></OBJ_ACLCFG_ID>"""
+    s = parse_acl_state(pol, rule)
+    assert s["aps"] == [{"id": "DEV.WIFI.AP1", "alias": "SSID1", "policy": "Disabled"}]     # radios are not networks
+    assert s["rules"] == [{"id": "DEV.WIFI.ACL1", "interface": "DEV.WIFI.AP1", "mac": "aa-bb-cc-dd-ee-01"}]

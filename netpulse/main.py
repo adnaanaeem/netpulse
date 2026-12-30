@@ -107,6 +107,47 @@ def router_inspect(tag: str, grep: str | None = None, data: str | None = None):
         raise HTTPException(400, str(e))
 
 
+class BlockReq(BaseModel):
+    mac: str
+    confirm: bool = False   # without it, only the plan is returned and nothing is changed on the router
+
+
+def _block_target(mac: str) -> str:
+    mac = mac.lower()
+    if not security.valid_mac(mac):
+        raise HTTPException(400, "bad MAC")
+    dev = next((d for d in list_devices() if d["mac"] == mac), None)
+    if not dev:
+        raise HTTPException(404, "Unknown device")
+    if dev["role"]:
+        raise HTTPException(400, "This PC and the router can never be blocked.")
+    if not router.status["connected"]:
+        raise HTTPException(400, "Connect the router first.")
+    return mac
+
+
+def _router_call(fn, *a):
+    try:
+        return fn(*a)
+    except (OSError, ValueError) as e:
+        raise HTTPException(502, f"Router problem: {e}")
+
+
+@app.post("/api/router/block")
+def router_block(b: BlockReq):
+    return _router_call(router.block, _block_target(b.mac), not b.confirm)
+
+
+@app.post("/api/router/unblock")
+def router_unblock(b: BlockReq):
+    return _router_call(router.unblock, _block_target(b.mac), not b.confirm)
+
+
+@app.get("/api/router/blocked")
+def router_blocked():
+    return {"blocked": _router_call(router.blocked_macs) if router.status["connected"] else []}
+
+
 @app.post("/api/router/disconnect")
 def router_disconnect():
     router.disconnect()

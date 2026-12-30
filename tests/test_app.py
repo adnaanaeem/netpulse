@@ -170,3 +170,25 @@ def test_live_speed_window_survives_a_long_gap():
     tools._live("down", win, 5.0, 1_000_000)      # 5 s gap between chunks: window must not empty
     tools._live("down", win, 5.3, 2_000_000)
     assert tools.LIVE["phase"] == "down" and tools.LIVE["mbps"] > 0
+
+
+def test_block_endpoint_guards(client, monkeypatch):
+    from netpulse.collectors import router
+    from netpulse.main import mon
+    db.x("INSERT INTO devices(mac,ip,first_seen,last_seen) VALUES('aa-bb-cc-00-00-07','192.168.1.7',0,0)")
+    db.x("INSERT INTO devices(mac,ip,first_seen,last_seen) VALUES('aa-bb-cc-00-00-01','192.168.1.1',0,0)")
+    monkeypatch.setattr(mon, "gateway", "192.168.1.1")
+    monkeypatch.setattr(router, "block", lambda mac, dry: {"done": False, "plan": {"called": mac, "dry": dry}})
+    router.status["connected"] = False
+    assert client.post("/api/router/block", json={"mac": "aa-bb-cc-00-00-07"}).status_code == 400   # router not connected
+    router.status["connected"] = True
+    try:
+        assert client.post("/api/router/block", json={"mac": "bad;mac"}).status_code == 400
+        assert client.post("/api/router/block", json={"mac": "aa-bb-cc-00-00-99"}).status_code == 404  # not a known device
+        assert client.post("/api/router/block", json={"mac": "aa-bb-cc-00-00-01"}).status_code == 400  # the router itself
+        r = client.post("/api/router/block", json={"mac": "aa-bb-cc-00-00-07"}).json()                 # no confirm: plan only
+        assert r["plan"]["dry"] is True
+        r = client.post("/api/router/block", json={"mac": "aa-bb-cc-00-00-07", "confirm": True}).json()
+        assert r["plan"]["dry"] is False
+    finally:
+        router.status["connected"] = False

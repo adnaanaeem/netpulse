@@ -25,3 +25,36 @@ def parse_instances(xml: str) -> list[dict]:
         rssi = next((v for k, v in kv.items() if re.search(r"rssi|signal", k, re.I) and v.strip().lstrip("-").isdigit()), None)
         out.append({"mac": norm_mac(mac.strip()), "ip": ip.strip(), "name": name, "link": link, "rssi": int(rssi) if rssi else None})
     return out
+
+
+def parse_all_instances(xml: str) -> list[dict]:
+    """Every <Instance> as {ParaName: ParaValue} (no MAC/IP requirement)."""
+    return [dict(re.findall(r"<ParaName>([^<]*)</ParaName>\s*<ParaValue>([^<]*)</ParaValue>", b))
+            for b in re.findall(r"<Instance>(.*?)</Instance>", xml, re.S)]
+
+
+def parse_acl_state(policy_xml: str, rule_xml: str) -> dict:
+    """Wi-Fi MAC filter state: per-network policy and the rule list."""
+    aps = [{"id": i["_InstID"], "alias": i.get("Alias", i["_InstID"]), "policy": i["ACLPolicy"]}
+           for i in parse_all_instances(policy_xml) if re.fullmatch(r"DEV\.WIFI\.AP\d+", i.get("_InstID", "")) and "ACLPolicy" in i]
+    rules = [{"id": i.get("_InstID"), "interface": i.get("Interface"), "mac": norm_mac(i["MACAddress"])}
+             for i in parse_all_instances(rule_xml) if i.get("MACAddress")]
+    return {"aps": aps, "rules": rules}
+
+
+def plan_block(state: dict, mac: str, only: set[str] | None = None) -> dict:
+    """What blocking `mac` would change. Never touches a network in white-list (Allow) mode: that could lock people out."""
+    mac = norm_mac(mac)
+    aps = [a for a in state["aps"] if only is None or a["id"] in only]
+    targets = [a for a in aps if a["policy"] in ("Disabled", "Ban")]
+    have = {r["interface"] for r in state["rules"] if r["mac"] == mac}
+    return {"set_ban": [a["id"] for a in targets if a["policy"] == "Disabled"],
+            "add_rule": [a["id"] for a in targets if a["id"] not in have],
+            "skipped_allow": [a["alias"] for a in aps if a["policy"] == "Allow"],
+            "names": {a["id"]: a["alias"] for a in aps}}
+
+
+def plan_unblock(state: dict, mac: str) -> list[str]:
+    """Rule ids to delete. The network policy is left alone: a black list without this address blocks nobody else."""
+    mac = norm_mac(mac)
+    return [r["id"] for r in state["rules"] if r["mac"] == mac and r["id"]]

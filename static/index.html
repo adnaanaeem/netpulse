@@ -80,6 +80,8 @@
   </svg>
   <div class="steps"><span id="st-d" class="step on">1 Download · testing</span><span id="st-u" class="step wait">2 Upload</span></div>
   <div class="end" style="text-align:center"><button id="scancel" type="button">Cancel</button></div></dialog>
+<dialog id="bdlg" aria-label="Block or unblock a device"><h2 id="btitle"></h2><div id="bbody"></div>
+  <div class="end"><button id="bconfirm" class="primary hidden" type="button" style="width:auto"></button> <button id="bmanual" type="button" class="hidden">Show manual steps</button> <button id="bclose" type="button">Close</button></div></dialog>
 <dialog id="rdlg"><h2>Connect to your router</h2>
   <p class="note">Type the router admin login here (not into chat). It is sent only to your router on your home network. NetPulse only reads the device list; it changes nothing on the router. Too many wrong passwords can lock the router for a while, so type carefully.</p>
   <form id="rform" class="rf"><input id="ruser" value="admin" maxlength="64" autocomplete="off" aria-label="Router username">
