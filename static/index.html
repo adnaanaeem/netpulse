@@ -40,8 +40,13 @@
       <p id="adminnote" class="note hidden">Some programs are hidden from a normal user. Run NetPulse as administrator to see their names.</p></div>
     <div class="panel" data-p="speed"><h2>Internet speed <button class="ex" data-ex="speed">Explain this</button></h2>
       <p class="exbox hidden"></p>
-      <div class="two"><div><small>Download</small><b id="sdl" class="big">–</b></div><div><small>Upload</small><b id="sul" class="big up">–</b></div></div>
-      <small id="sat">Not tested yet. Click Test speed.</small></div>
+      <div class="scards"><div class="scard"><small>Download</small><b id="sdl" class="big">–</b><small id="sdlsub">Not tested yet</small></div><div class="scard"><small>Upload</small><b id="sul" class="big up">–</b><small id="sulsub">Click Test speed</small></div></div>
+      <small id="sat">Not tested yet. Click Test speed.</small>
+      <div id="sverdict" class="verdict hidden"><h3 id="sv-title">What this means</h3><p id="sv-text"></p></div>
+      <div id="swifi" class="wifirow hidden"><div><small>Wi-Fi link to your router</small><small id="swifi-sub"></small></div><b id="swifi-val" class="big"></b></div>
+      <label class="plan">Your plan (Mbps) <input id="plan" type="number" min="1" max="10000" inputmode="numeric" placeholder="e.g. 50"></label>
+      <button id="sbtn" class="primary" type="button">Test speed</button>
+      <p class="note">The test runs only when you click. It uses about 30 MB of data and talks only to Cloudflare's public speed servers.</p></div>
   </section>
   <section class="col">
     <div class="panel grow" data-p="devices"><h2>Devices online <small id="dcount"></small> <small id="verdicts"></small><button class="ex" data-ex="devices">Explain this</button></h2>
@@ -57,6 +62,19 @@
   <button id="b-simple">Simple view</button><button id="b-names">Hide names</button><button id="b-full">Full screen</button>
   <button id="b-edit">Name devices</button><button id="b-router">Connect router</button><button id="b-scan">Scan now</button><button id="b-colours">Colours</button><button id="b-learn">Learn</button>
 </nav>
+<dialog id="sdlg" aria-label="Testing your internet speed"><h2>Testing your speed</h2>
+  <p class="note" style="text-align:center">Please keep this window open. It takes about 10 seconds.</p>
+  <svg id="gauge" viewBox="0 0 260 176" role="img" aria-label="Speed gauge">
+    <path d="M30,120 A100,100 0 0 1 230,120" fill="none" stroke="var(--line)" stroke-width="14" stroke-linecap="round"/>
+    <path id="g-arc" d="M30,120 A100,100 0 0 1 230,120" fill="none" stroke="var(--glow)" stroke-width="14" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+    <g id="g-ticks"></g>
+    <line id="g-needle" x1="130" y1="120" x2="52" y2="120" stroke="#d8f5e3" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="130" cy="120" r="7" fill="#d8f5e3"/>
+    <text id="g-num" x="130" y="152" text-anchor="middle" font-size="28" font-weight="700" fill="var(--glow)" font-family="Consolas,monospace">0.0</text>
+    <text id="g-lab" x="130" y="170" text-anchor="middle" font-size="11" fill="#9cc2ad">Mbps · Download</text>
+  </svg>
+  <div class="steps"><span id="st-d" class="step on">1 Download · testing</span><span id="st-u" class="step wait">2 Upload</span></div>
+  <div class="end" style="text-align:center"><button id="scancel" type="button">Cancel</button></div></dialog>
 <dialog id="rdlg"><h2>Connect to your router</h2>
   <p class="note">Type the router admin login here (not into chat). It is sent only to your router on your home network. NetPulse only reads the device list; it changes nothing on the router. Too many wrong passwords can lock the router for a while, so type carefully.</p>
   <form id="rform" class="rf"><input id="ruser" value="admin" maxlength="64" autocomplete="off" aria-label="Router username">

@@ -127,3 +127,10 @@ User checks Phase 1 in browser (http://127.0.0.1:8765/), then start Phase 2. Ope
 - Fix: `devices.merge_changed_macs()` runs after each scan (after router names are merged). Entries merge only if they share a name, both MACs are private, and they were never online together. Verdict, custom name and first_seen carry over; an info alert says it merged. Two phones of the same model online together are NOT merged. Tests cover both cases.
 - Privacy rule for this repo: never put real device names, MACs or IPs from the owner's network in code, tests or notes. Tests use made-up addresses.
 - 'Test speed did nothing' came from the app not running while the page stayed open. The speed test itself works.
+
+## 17. Speed test redesign (2026-12-30)
+- Popup gauge (`#sdlg`) while a test runs, result then shown in the compact Internet speed panel (download/upload cards with % of plan, 'What this means' verdict, Wi-Fi link reading, plan input saved in localStorage as `np-plan`). Design source: Claude artifact 'Speed test panel'.
+- Backend: `tools.speedtest()` now reports `tools.LIVE` (phase + Mbps over the last 0.7 s), supports `tools.CANCEL` (POST /api/tools/speedtest/cancel), uploads in chunks with a small send buffer so the live number is honest. `GET /api/wifi` returns the router-to-PC link speed, band and signal from `netsh wlan show interfaces` (SSID is never returned).
+- Bug found by live testing and fixed: live window could empty after a long gap between chunks (IndexError). Test added.
+- Gauge is skipped when the OS asks for reduced motion (a text status is shown instead). Esc or Cancel stops the test.
+- Router: reading the Wi-Fi advanced page showed a per-network MAC filter (tags `wlan_macfilteraclpolicy_lua.lua` policy and `wlan_macfilterrule_lua.lua` rule list; the global on/off lives on `filterCriteria` via `firewall_filterglobal_lua.lua`). Still NOT built: one-click Block. Next: read those two pages (read-only), then write with a confirm dialog, never switching the filter to allow-list mode, never blocking this PC or the router.

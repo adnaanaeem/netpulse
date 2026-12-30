@@ -156,7 +156,7 @@ def devices() -> list[dict]:
 _TAG = re.compile(r"^[A-Za-z0-9_.]{1,64}$")
 
 
-def inspect(tag: str) -> dict:
+def inspect(tag: str, grep: str | None = None) -> dict:
     """Read-only look at one router page: field names and structure only (GET requests, nothing is changed)."""
     if not _sess.get("host"):
         raise ValueError("Router is not connected")
@@ -169,6 +169,9 @@ def inspect(tag: str) -> dict:
         except OSError as e:
             out[kind] = {"error": str(e)}
             continue
+        if grep and kind == "menuView":  # matching source lines only, to learn how a form is submitted
+            rx = re.compile(grep, re.I)
+            out["lines"] = [l.strip()[:240] for l in txt.splitlines() if rx.search(l)][:60]
         out[kind] = {
             "bytes": len(txt),
             "para_names": sorted(set(re.findall(r"<ParaName>([^<]*)</ParaName>", txt))),

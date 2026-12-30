@@ -81,3 +81,18 @@ def test_zte_parse_and_login_hash():
     assert password_hash("pw", "123") == hashlib.sha256(b"pw123").hexdigest()
     net = ipaddress.ip_network("192.168.1.0/24")
     assert gateway_ok("192.168.1.1", net) and not gateway_ok("8.8.8.8", net) and not gateway_ok("10.0.0.1", net) and not gateway_ok(None, net)
+
+
+def test_parse_wlan_never_returns_ssid():
+    from netpulse.parsers.net import parse_wlan
+    t = """    Name                   : Wi-Fi
+    SSID                   : MyHomeNetwork
+    Band                   : 5 GHz
+    Receive rate (Mbps)    : 52
+    Transmit rate (Mbps)   : 413
+    Signal                 : 83%
+"""
+    r = parse_wlan(t)
+    assert r == {"rx": 52.0, "tx": 413.0, "band": "5 GHz", "signal": 83}
+    assert "MyHomeNetwork" not in str(r)
+    assert parse_wlan("There is no wireless interface on the system.") == {}

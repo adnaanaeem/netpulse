@@ -188,14 +188,70 @@ async function tickProt() {
   fill($("prot"), rows);
 }
 
-async function tickSpeed() {
-  const r = await j("/api/tools/speedtest"), run = r.job && r.job.state === "running";
-  $("b-speed").disabled = run; $("b-speed").textContent = run ? "Testing…" : "Test speed";
-  if (r.job && r.job.state === "error") $("sat").textContent = "Speed test failed: " + r.job.result;
-  else if (r.last) { $("sdl").textContent = r.last.down.toFixed(0) + " Mbps"; $("sul").textContent = r.last.up.toFixed(0) + " Mbps"; $("sat").textContent = "Tested at " + hhmm(r.last.at); }
-  if (run) $("sat").textContent = "Testing… about 15 seconds";
+// ---- speed test: gauge popup while it runs, result in the compact panel ----
+const planVal = () => { const v = parseInt(localStorage.getItem("np-plan"), 10); return v > 0 ? v : 0; };
+$("plan").value = planVal() || "";
+$("plan").oninput = () => { const v = parseInt($("plan").value, 10); v > 0 ? localStorage.setItem("np-plan", v) : localStorage.removeItem("np-plan"); if (lastSpeed) showSpeed(lastSpeed); };
+let lastSpeed = null, wifi = {}, running = false, gaugeMax = 100;
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const polar = (r, f) => [130 + r * Math.cos(Math.PI * (1 - f)), 120 - r * Math.sin(Math.PI * (1 - f))];
+
+function buildTicks() {
+  const g = $("g-ticks"); g.replaceChildren();
+  for (let i = 0; i <= 5; i++) {
+    const [x, y] = polar(118, i / 5), t = svg("text", { x: x.toFixed(1), y: (y + 3).toFixed(1), "text-anchor": "middle", "font-size": 9, fill: "#9cc2ad" });
+    t.textContent = Math.round(gaugeMax * i / 5); g.append(t);
+  }
 }
-$("b-speed").onclick = async () => { await j("/api/tools/speedtest", {}); tickSpeed(); const t = setInterval(async () => { await tickSpeed(); if (!$("b-speed").disabled) clearInterval(t); }, 1500); };
+function setGauge(phase, mbps) {
+  const f = Math.max(0, Math.min(1, mbps / gaugeMax)), down = phase !== "up", col = down ? "var(--glow)" : "var(--up)";
+  $("g-arc").style.strokeDashoffset = (314.16 * (1 - f)).toFixed(1); $("g-arc").setAttribute("stroke", col);
+  $("g-needle").style.transform = `rotate(${(180 * f).toFixed(1)}deg)`;
+  $("g-num").textContent = mbps.toFixed(1); $("g-num").setAttribute("fill", col);
+  $("g-lab").textContent = `Mbps · ${down ? "Download" : "Upload"}`;
+  $("st-d").className = "step " + (down ? "on" : "done"); $("st-d").textContent = down ? "1 Download · testing" : "1 Download ✓";
+  $("st-u").className = "step " + (down ? "wait" : "on"); $("st-u").textContent = down ? "2 Upload" : "2 Upload · testing";
+}
+function showSpeed(r) {
+  lastSpeed = r; const plan = planVal(), pc = v => Math.min(100, Math.round(v / plan * 100));
+  $("sdl").textContent = r.down.toFixed(0) + " Mbps"; $("sul").textContent = r.up.toFixed(0) + " Mbps";
+  $("sdlsub").textContent = plan ? `${pc(r.down)}% of your ${plan} Mbps plan` : "Add your plan speed below";
+  $("sulsub").textContent = plan ? `${pc(r.up)}% of your plan` : "\u00a0";
+  $("sat").textContent = "Tested at " + hhmm(r.at);
+  const v = $("sverdict"), ratio = r.down / plan; let tone = "", text;
+  if (!plan) text = "Type your plan speed below to see how close you are to what you pay for.";
+  else if (ratio >= 0.8) { tone = "good"; text = "Your download is close to what you pay for. Nothing to fix."; }
+  else if (wifi.rx && wifi.rx < plan * 1.2) { tone = "warn"; text = `Download is well below your plan, and your Wi-Fi link to the router is only ${Math.round(wifi.rx)} Mbps. Wi-Fi is the likely limit. Plug in a cable and test again to find out.`; }
+  else { tone = "bad"; text = "Download is well below your plan and your connection to the router looks fast enough, so the slowdown is probably your internet provider or a busy network. Test again later."; }
+  v.className = "verdict " + tone; $("sv-text").textContent = text;
+  $("swifi").classList.toggle("hidden", !wifi.rx);
+  if (wifi.rx) { $("swifi-val").textContent = Math.round(wifi.rx) + " Mbps"; $("swifi-sub").textContent = [wifi.band, wifi.signal != null ? "signal " + wifi.signal + "%" : null, "read from this PC"].filter(Boolean).join(" · "); }
+}
+const setSpeedButtons = run => ["b-speed", "sbtn"].forEach(id => { $(id).disabled = run; $(id).textContent = run ? "Testing…" : (lastSpeed ? "Test again" : "Test speed"); });
+
+function watchSpeed() { // attaches to a running test (also after a page reload) and shows the gauge until it ends
+  if (running) return; running = true; setSpeedButtons(true);
+  gaugeMax = Math.max(100, Math.ceil(Math.max(planVal() * 1.25, (lastSpeed ? lastSpeed.down : 0) * 1.25) / 50) * 50); buildTicks(); setGauge("down", 0);
+  if (reduced()) $("sat").textContent = "Testing… about 15 seconds"; else $("sdlg").showModal();
+  const t = setInterval(async () => {
+    const r = await j("/api/tools/speedtest"), job = r.job;
+    if (job && job.state === "running") { if (!reduced()) setGauge(r.live.phase, r.live.mbps); return; }
+    clearInterval(t); running = false; if ($("sdlg").open) $("sdlg").close();
+    if (job && job.state === "error") $("sat").textContent = job.result === "Cancelled" ? "Test cancelled." : "Speed test failed: " + job.result;
+    else if (r.last) { wifi = await j("/api/wifi"); showSpeed(r.last); }
+    setSpeedButtons(false);
+  }, 200);
+}
+async function startSpeed() { if (running) return; await j("/api/tools/speedtest", {}); watchSpeed(); }
+async function tickSpeed() {
+  if (running) return;
+  const r = await j("/api/tools/speedtest");
+  if (r.job && r.job.state === "running") watchSpeed();
+  else if (r.last && (!lastSpeed || r.last.at !== lastSpeed.at)) { wifi = await j("/api/wifi"); showSpeed(r.last); setSpeedButtons(false); }
+}
+$("b-speed").onclick = $("sbtn").onclick = startSpeed;
+$("scancel").onclick = () => j("/api/tools/speedtest/cancel", {});
+$("sdlg").addEventListener("cancel", e => { e.preventDefault(); $("scancel").click(); }); // Esc cancels the test
 
 const dlg = $("tool");
 $("tclose").onclick = () => dlg.close();

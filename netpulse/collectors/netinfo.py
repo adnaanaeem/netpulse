@@ -73,3 +73,8 @@ def my_mac(ip: str) -> str | None:
                 if a.family == psutil.AF_LINK:
                     return a.address.lower().replace(":", "-")
     return None
+
+
+def wifi_link() -> dict:
+    from ..parsers.net import parse_wlan
+    return parse_wlan(run(["netsh", "wlan", "show", "interfaces"]))

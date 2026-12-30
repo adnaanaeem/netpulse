@@ -162,3 +162,11 @@ def test_same_model_two_phones_not_merged(client):
     db.x(ins, ("e2-aa-bb-cc-dd-03", "192.168.1.4", "Redmi", 1, 1000, 9000))   # both online together: two phones
     db.x(ins, ("c6-aa-bb-cc-dd-01", "192.168.1.50", "Redmi", 0, 2000, 9000))
     assert devices.merge_changed_macs() == 0 and len(db.q("SELECT * FROM devices")) == 2
+
+
+def test_live_speed_window_survives_a_long_gap():
+    from netpulse.collectors import tools
+    win = [(0.0, 0)]
+    tools._live("down", win, 5.0, 1_000_000)      # 5 s gap between chunks: window must not empty
+    tools._live("down", win, 5.3, 2_000_000)
+    assert tools.LIVE["phase"] == "down" and tools.LIVE["mbps"] > 0

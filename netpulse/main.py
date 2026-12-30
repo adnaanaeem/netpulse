@@ -1,6 +1,8 @@
 import time
 from pathlib import Path
 
+import re
+
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -96,9 +98,11 @@ def router_status():
 
 
 @app.get("/api/router/inspect")
-def router_inspect(tag: str):
+def router_inspect(tag: str, grep: str | None = None):
+    if grep is not None and not re.fullmatch(r"[A-Za-z0-9_|. ]{1,60}", grep):
+        raise HTTPException(400, "bad pattern")
     try:
-        return router.inspect(tag)
+        return router.inspect(tag, grep)
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -139,7 +143,18 @@ def speed_start():
 
 @app.get("/api/tools/speedtest")
 def speed_get():
-    return {"job": tools.JOBS.get("speed"), "last": tools.LAST_SPEED}
+    return {"job": tools.JOBS.get("speed"), "last": tools.LAST_SPEED, "live": tools.LIVE}
+
+
+@app.post("/api/tools/speedtest/cancel")
+def speed_cancel():
+    tools.CANCEL.set()
+    return {"ok": True}
+
+
+@app.get("/api/wifi")
+def wifi():
+    return netinfo.wifi_link()
 
 
 @app.post("/api/tools/traceroute")

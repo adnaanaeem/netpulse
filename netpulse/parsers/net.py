@@ -75,3 +75,15 @@ def parse_firewall(js: str) -> dict[str, bool] | None:
         return None
     d = [d] if isinstance(d, dict) else d
     return {p["Name"]: p["Enabled"] in (True, 1) for p in d} if d else None
+
+
+def parse_wlan(text: str) -> dict:
+    """`netsh wlan show interfaces` -> {rx, tx, band, signal}. rx = router-to-PC link speed in Mbps. SSID is never returned."""
+    def f(label):
+        m = re.search(rf"^\s*{label}\s*:\s*(.+?)\s*$", text, re.M | re.I)
+        return m.group(1) if m else None
+    rx, tx, sig = f(r"Receive rate \(Mbps\)"), f(r"Transmit rate \(Mbps\)"), f("Signal")
+    if not rx or not rx.replace(".", "").isdigit():
+        return {}
+    return {"rx": float(rx), "tx": float(tx) if tx and tx.replace(".", "").isdigit() else None,
+            "band": f("Band"), "signal": int(sig.rstrip("%")) if sig and sig.rstrip("%").isdigit() else None}
