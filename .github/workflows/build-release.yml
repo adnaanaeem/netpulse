@@ -1,0 +1,93 @@
+name: Build and release
+
+# Pushing a tag like v0.1.1 builds, tests and publishes the installer as a GitHub release.
+# Running it by hand (Actions tab, "Run workflow") builds and tests only, and keeps the installer as a downloadable artifact.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pyinstaller
+
+      - name: Run the tests
+        run: python -m pytest -q
+
+      - name: Work out the version
+        id: v
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path netpulse/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF -like 'refs/tags/v*' -and "v$ver" -ne $env:GITHUB_REF_NAME) {
+            throw "The tag $env:GITHUB_REF_NAME does not match __version__ $ver in netpulse/__init__.py"
+          }
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          "Version: $ver"
+
+      - name: Build the program
+        run: pyinstaller --noconfirm netpulse.spec
+
+      - name: Smoke-test the built program
+        shell: pwsh
+        run: |
+          $env:NETPULSE_DATA = Join-Path $env:RUNNER_TEMP "np-data"
+          $out = Join-Path $env:RUNNER_TEMP "np-out.txt"
+          $p = Start-Process -FilePath "dist\NetPulse\NetPulse.exe" -PassThru -WindowStyle Hidden -RedirectStandardOutput $out
+          Start-Sleep -Seconds 25
+          $m = [regex]::Match((Get-Content $out -Raw), 'http://127\.0\.0\.1:(\d+)/')
+          if (-not $m.Success) { Get-Content $out; throw "The program did not report its address" }
+          $base = "http://127.0.0.1:$($m.Groups[1].Value)"
+          $page = Invoke-WebRequest "$base/" -UseBasicParsing
+          if ($page.StatusCode -ne 200 -or $page.Content -notmatch "NetPulse") { throw "The dashboard page did not load" }
+          Invoke-WebRequest "$base/favicon.svg" -UseBasicParsing | Out-Null
+          $state = Invoke-RestMethod "$base/api/state"
+          if ($state.ping.Count -lt 1) { throw "The internet checks are not running" }
+          try { Invoke-WebRequest "$base/api/state" -Headers @{ Host = "evil.example" } -UseBasicParsing | Out-Null; throw "A wrong Host header was accepted" }
+          catch { if ($_.Exception.Response.StatusCode.value__ -ne 403) { throw } }
+          Stop-Process -Id $p.Id -Force
+          "Smoke test passed on $base"
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build the installer
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=${{ steps.v.outputs.version }} installer\netpulse.iss'
+
+      - name: Checksum and release notes
+        id: notes
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem installer-out\*.exe | Select-Object -First 1
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash
+          $notes = Get-Content RELEASE_NOTES.md -Raw
+          $notes += "`n`n**SHA-256** of ``$($exe.Name)``:`n``$hash```n"
+          Set-Content -Path release-notes.md -Value $notes -Encoding utf8
+          "file=$($exe.FullName)" >> $env:GITHUB_OUTPUT
+          "sha256=$hash" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetPulse-Setup-${{ steps.v.outputs.version }}
+          path: installer-out/*.exe
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" "${{ steps.notes.outputs.file }}" --title "NetPulse ${{ steps.v.outputs.version }}" --notes-file release-notes.md
