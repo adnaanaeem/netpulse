@@ -198,3 +198,5 @@ Product "NetPulse Home", Store ID 9NRJPNXZB491, draft Submission 1 in Partner Ce
 - Not pressed: "Submit for certification" (owner decides). Publish option left at "as soon as it passes certification".
 - Packages over 10 MB cannot go through the browser tool's file upload; the page fetched the file from a temporary local server instead (stopped afterwards). Upload once only: two uploads create a duplicate-package error.
 - Listing screenshots must be uploaded one file per call.
+
+- 2026-12-30: age rating saved by the owner, Submission 1 SUBMITTED for certification (status "In certification"). Next: watch Partner Center and the owner email for the result; if `runFullTrust` is questioned, reply with the section 27 notes. After approval, the Store ID 9NRJPNXZB491 listing goes live (publish option: as soon as it passes).
