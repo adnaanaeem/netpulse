@@ -113,3 +113,14 @@ button.primary:hover:not(:disabled){background:var(--glow);filter:brightness(1.1
 .step{padding:4px 12px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
 .step.on{border-color:var(--glow);color:var(--glow)}.step.done{color:var(--mute)}.step.wait{color:#6f8f7c}
 @media (prefers-reduced-motion:reduce){#g-arc,#g-needle{transition:none}}
+/* panel headings are a row, so the Explain button can never hang down into the content below */
+.panel h2{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.panel h2 .ex{float:none;margin-left:auto}
+.list li>small{white-space:nowrap;flex:none}
+/* narrow panels: program name + bar on one line, connection details on their own line below */
+.panel{container-type:inline-size}
+.bars .mono{white-space:nowrap}
+@container (max-width:470px){
+  .bars li{grid-template-columns:minmax(0,1fr) 90px;row-gap:2px}
+  .bars .mono{grid-column:1/-1;text-align:left}
+}

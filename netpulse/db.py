@@ -26,6 +26,7 @@ def init(path: str | None = None):
     for c in ("vendor", "kind", "model", "router_name", "link", "rssi"):  # added in Phase 2
         if c not in cols:
             _conn.execute(f"ALTER TABLE devices ADD COLUMN {c} TEXT")
+    _conn.execute("UPDATE devices SET model=NULL WHERE lower(model) LIKE '%windows media connect%'")  # generic service name, not a model
     _conn.commit()
 
 
