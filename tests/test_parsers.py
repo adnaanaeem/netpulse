@@ -120,3 +120,14 @@ def test_acl_state_parse():
     s = parse_acl_state(pol, rule)
     assert s["aps"] == [{"id": "DEV.WIFI.AP1", "alias": "SSID1", "policy": "Disabled"}]     # radios are not networks
     assert s["rules"] == [{"id": "DEV.WIFI.ACL1", "interface": "DEV.WIFI.AP1", "mac": "aa-bb-cc-dd-ee-01"}]
+
+
+def test_client_stats_and_port_names():
+    from netpulse.parsers.zte import parse_client_stats, parse_port_names
+    stats = """<OBJ_WLAN_ASSOC_ID><Instance><ParaName>_InstID</ParaName><ParaValue>DEV.WIFI.AP7.AD1</ParaValue><ParaName>MACAddress</ParaName><ParaValue>AA:BB:CC:00:11:22</ParaValue>
+      <ParaName>RSSI</ParaName><ParaValue>-58</ParaValue><ParaName>SNR</ParaName><ParaValue>32</ParaValue>
+      <ParaName>TxRate</ParaName><ParaValue>86000</ParaValue><ParaName>RxRate</ParaName><ParaValue>58000</ParaValue><ParaName>BAND</ParaName><ParaValue>2.4GHz</ParaValue></Instance></OBJ_WLAN_ASSOC_ID>"""
+    assert parse_client_stats(stats) == {"aa-bb-cc-00-11-22": {"rssi": -58, "snr": 32, "band": "5 GHz", "tx": 86, "rx": 58}}
+    ports = """<X><Instance><ParaName>MACAddr</ParaName><ParaValue>aa:bb:cc:00:11:22</ParaValue><ParaName>PhyPortName</ParaName><ParaValue>SSID7</ParaValue></Instance>
+      <Instance><ParaName>MACAddr</ParaName><ParaValue>aa:bb:cc:00:11:33</ParaValue><ParaName>PhyPortName</ParaName><ParaValue>LAN2</ParaValue></Instance></X>"""
+    assert parse_port_names(ports) == {"aa-bb-cc-00-11-22": "Wi-Fi", "aa-bb-cc-00-11-33": "Cable"}

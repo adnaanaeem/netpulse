@@ -23,7 +23,7 @@ def init(path: str | None = None):
     CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, ts REAL, kind TEXT, text TEXT);
     """)
     cols = {r["name"] for r in _conn.execute("PRAGMA table_info(devices)")}
-    for c in ("vendor", "kind", "model", "router_name", "link", "rssi"):  # added in Phase 2
+    for c in ("vendor", "kind", "model", "router_name", "link", "rssi", "band", "tx", "rx", "snr"):  # added in Phase 2
         if c not in cols:
             _conn.execute(f"ALTER TABLE devices ADD COLUMN {c} TEXT")
     _conn.execute("UPDATE devices SET model=NULL WHERE lower(model) LIKE '%windows media connect%'")  # generic service name, not a model

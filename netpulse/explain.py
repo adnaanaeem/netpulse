@@ -47,7 +47,9 @@ def _devices(c):
     msg = (f"{len(d)} devices have been seen on your home network: {len(mine)} marked Mine, {len(bad)} marked Not mine, {todo} still to review. "
            "Go through the list and press Mine for what you recognise (phone, TV, printer). Anything you don't recognise: press Not mine and you get an alert whenever it connects. "
            "To find a phone, switch its Wi-Fi off and see which row goes offline. ")
-    return msg + ("Connect your router to see each device's own name and whether it uses Wi-Fi or cable." if not any(x.get("router_name") for x in d) else "")
+    weak = [x for x in d if x.get("rssi") is not None and x["rssi"] < -75]
+    msg += (f"{len(weak)} device(s) have a weak Wi-Fi signal: moving them closer to the router, or the router closer to them, usually helps. " if weak else "")
+    return msg + ("Connect your router to see each device's own name, signal strength and whether it uses Wi-Fi or cable." if not any(x.get("router_name") for x in d) else "")
 
 
 def _programs(c):

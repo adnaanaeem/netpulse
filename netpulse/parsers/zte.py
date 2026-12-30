@@ -58,3 +58,29 @@ def plan_unblock(state: dict, mac: str) -> list[str]:
     """Rule ids to delete. The network policy is left alone: a black list without this address blocks nobody else."""
     mac = norm_mac(mac)
     return [r["id"] for r in state["rules"] if r["mac"] == mac and r["id"]]
+
+
+def parse_client_stats(xml: str) -> dict[str, dict]:
+    """Wireless client page -> {mac: {rssi, snr, tx, rx, band}}; tx/rx in Mbps."""
+    out = {}
+    for i in parse_all_instances(xml):
+        mac = i.get("MACAddress", "")
+        if not _MAC.match(mac.strip()):
+            continue
+        num = lambda k: int(i[k]) if i.get(k, "").lstrip("-").isdigit() else None
+        ap = re.search(r"AP(\d+)\.", i.get("_InstID", ""))  # the router's BAND field is the channel width; the radio comes from the network (AP1-4 = 2.4 GHz, AP5-8 = 5 GHz)
+        band = None if not ap else "2.4 GHz" if int(ap.group(1)) <= 4 else "5 GHz"
+        out[norm_mac(mac.strip())] = {"rssi": num("RSSI"), "snr": num("SNR"), "band": band,
+                                      "tx": round(num("TxRate") / 1000) if num("TxRate") is not None else None,
+                                      "rx": round(num("RxRate") / 1000) if num("RxRate") is not None else None}
+    return out
+
+
+def parse_port_names(xml: str) -> dict[str, str]:
+    """DHCP host page -> {mac: 'Wi-Fi' | 'Cable'}: the physical port tells which (SSIDn = Wi-Fi, LANn/ETHn = cable)."""
+    out = {}
+    for i in parse_all_instances(xml):
+        mac, port = i.get("MACAddr", "").strip(), i.get("PhyPortName", "")
+        if _MAC.match(mac):
+            out[norm_mac(mac)] = "Wi-Fi" if re.match(r"SSID|WLAN|WIFI", port, re.I) else "Cable" if re.match(r"LAN|ETH", port, re.I) else None
+    return out

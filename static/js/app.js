@@ -74,7 +74,11 @@ async function tickDevices() {
         left.append(i); if (editMac === x.mac) setTimeout(() => i.focus(), 0);
       } else left.append(el("span", (online ? "● " : "○ "), online ? "ok" : "note"), el("span", x.custom_name || x.router_name || x.name || "Unknown device", "nm"));
       const priv = /^.[26ae]/i.test(x.mac);
-      left.append(el("small", `  ${x.ip}${x.link ? " · " + x.link : ""}${x.rssi != null ? " · " + x.rssi + " dBm" : ""}`));
+      left.append(el("small", `  ${x.ip}${x.link ? " · " + x.link : ""}${x.band ? " · " + x.band : ""}`));
+      if (x.rssi != null) {  // Wi-Fi signal: quality word + colour first, the raw number second
+        const q = x.rssi >= -55 ? ["Excellent", "ok"] : x.rssi >= -67 ? ["Good", "ok"] : x.rssi >= -75 ? ["Fair", "warn"] : ["Weak", "bad"];
+        const sg = el("small", ` · ${q[0]} signal (${x.rssi} dBm${x.tx != null ? `, link ${x.tx}↓ ${x.rx || 0}↑ Mbps` : ""})`, "sig " + q[1]); sg.title = "Signal strength as the router sees this device. Closer to 0 dBm is stronger. Link speed: ↓ is what the router sends to the device (its download), ↑ is what it sends back."; left.append(sg);
+      }
       left.append(el("small", `MAC ${x.mac.toUpperCase().replaceAll("-", ":")}${priv ? " (private Wi-Fi address)" : ""}`, "kind nm mono"));
       const detail = [x.kind && x.kind !== "Unknown" ? x.kind : null, x.vendor, x.model].filter(Boolean).join(" · ");
       left.append(el("span", (detail || "Type unknown (device doesn't announce itself)") + (blockedSet.has(x.mac) ? " · Blocked on your router" : ""), "kind nm"));

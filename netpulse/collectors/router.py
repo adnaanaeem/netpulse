@@ -10,7 +10,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from ..parsers.zte import norm_mac, parse_acl_state, parse_all_instances, parse_instances, plan_block, plan_unblock
+from ..parsers.zte import norm_mac, parse_acl_state, parse_all_instances, parse_client_stats, parse_port_names, parse_instances, plan_block, plan_unblock
 
 _SKIP = re.compile(r"reset|reboot|restart|upgrade|restore|factory|logout|backup|password|passwd|delete|remove", re.I)
 _WANT = re.compile(r"lan|wlan|dhcp|dev|host|client|mac|access|assoc|topo|wifi|filter|block|parent", re.I)
@@ -152,6 +152,20 @@ def devices() -> list[dict]:
             time.sleep(1.0)
         if not found:
             log += _discover(host, found)
+        if found:  # signal strength (Wi-Fi) and the physical port (Wi-Fi or cable) come from two other pages
+            try:
+                _get(host, "/?_type=menuView&_tag=localNetStatus")
+                stats = parse_client_stats(_get(host, "/?_type=menuData&_tag=wlan_client_stat_lua.lua"))
+                _get(host, "/?_type=menuView&_tag=lanMgrIpv4")
+                ports = parse_port_names(_get(host, "/?_type=menuData&_tag=Localnet_LanMgrIpv4_DHCPHostInfo_lua.lua"))
+                for mac, d in found.items():
+                    d["link"] = ports.get(mac) or d["link"]
+                    st = stats.get(mac)
+                    if st:
+                        d.update(rssi=st["rssi"], snr=st["snr"], band=st["band"], tx=st["tx"], rx=st["rx"], link="Wi-Fi")
+                log.append(f"signal for {len(stats)} Wi-Fi clients, port names for {len(ports)}")
+            except OSError as e:
+                log.append(f"signal/port read failed: {e}")
         status.update(log=log[-40:], devices=len(found), at=time.time())
         if not found and status["connected"]:
             _sess.clear()  # most likely the router ended our session; ensure() logs in again (rate-limited)

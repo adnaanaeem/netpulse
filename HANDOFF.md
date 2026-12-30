@@ -159,3 +159,8 @@ User checks Phase 1 in browser (http://127.0.0.1:8765/), then start Phase 2. Ope
 - Heartbeat: `Monitor._router_loop` reads every 20 s and logs in again if dropped (30 s cooldown, never after a rejected password). Actions also log in on demand (`need_session`).
 - Networks: SSID1 (2.4 GHz main) and SSID7 (5 GHz main) are enabled; SSID2 is the 2.4 GHz GUEST network and is also enabled (a blocked device could use it, so blocks include it); the rest are off. A block plan covers only enabled networks (falls back to all if unreadable).
 - Dry-run `POST /api/router/block {confirm:false}` verified live: plan = add rule + switch to Black List on SSID1, SSID2 (guest), SSID7. NO write has been performed yet; the first real Block/Unblock must be done by the owner through the confirmation popup.
+
+## 22. Signal strength and cable detection (2026-12-30)
+- Router pages: view `localNetStatus` -> data `wlan_client_stat_lua.lua` gives per-device RSSI, SNR, TxRate/RxRate (kbps; Tx = router->device = the device's download), `_InstID` DEV.WIFI.APn.ADm (AP1-4 = 2.4 GHz, AP5-8 = 5 GHz). Its `BAND` field is the channel WIDTH (20/80 MHz), not the radio. View `lanMgrIpv4` -> data `Localnet_LanMgrIpv4_DHCPHostInfo_lua.lua` gives `PhyPortName` per MAC (SSIDn = Wi-Fi, LANn/ETHn = cable).
+- Read in `router.devices()` after the Home read; stored in devices columns rssi, band, tx, rx, snr, link. UI: quality word + colour (Excellent >= -55, Good >= -67, Fair >= -75, else Weak), band, link speeds. 'Explain this' mentions weak devices.
+- Cable detection is covered by a unit test only: no wired device was online to verify it live.

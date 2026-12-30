@@ -137,3 +137,4 @@ button.primary:hover:not(:disabled){background:var(--glow);filter:brightness(1.1
 /* narrow panels: the labels would crowd each other, so show the chip list instead */
 @container (min-width:520px){.chips{display:none}}
 @container (max-width:519px){.mlabel{display:none}}
+.sig.ok{color:#39ff88}.sig.warn{color:#ffd84d}.sig.bad{color:#ff9a6b}
