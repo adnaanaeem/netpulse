@@ -30,7 +30,7 @@ class Monitor:
     def start(self):
         db.x("UPDATE outages SET end=start WHERE end IS NULL")  # app was closed mid-outage; end unknown
         db.alert("info", "Monitoring started")
-        for fn in (self._traffic_loop, self._net_loop, self._scan_loop, self._slow_loop):
+        for fn in (self._traffic_loop, self._net_loop, self._scan_loop, self._slow_loop, self._router_loop):
             threading.Thread(target=fn, daemon=True).start()
 
     def scan_now(self):
@@ -115,6 +115,15 @@ class Monitor:
         for d in router.devices():
             db.x("UPDATE devices SET router_name=COALESCE(?,router_name), link=COALESCE(?,link), rssi=? WHERE mac=?",
                  (d["name"], d["link"], d["rssi"], d["mac"]))
+
+    def _router_loop(self):
+        # heartbeat: this router ends idle sessions quickly, so touch it often and log in again if it dropped us
+        while True:
+            time.sleep(20)
+            try:
+                self.merge_router()
+            except Exception as e:
+                print("router loop error:", e)
 
     # --- views -------------------------------------------------------------
     def ping_view(self):

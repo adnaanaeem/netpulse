@@ -108,8 +108,8 @@ def test_router_auto_reconnect(monkeypatch):
     router.status["connected"] = False
     router._auto.update(last=0.0, rejected=False)
     assert router.ensure("192.168.1.1", net, now=1000)           # first try uses the saved login
-    assert not router.ensure("192.168.1.1", net, now=1100)       # rate limited (5 min)
-    assert router.ensure("192.168.1.1", net, now=1400)
+    assert not router.ensure("192.168.1.1", net, now=1010)       # rate limited (30 s)
+    assert router.ensure("192.168.1.1", net, now=1100)
     router._auto["rejected"] = True
     assert not router.ensure("192.168.1.1", net, now=9999)       # wrong saved password: never hammer the router
     router._auto.update(last=0.0, rejected=False)
@@ -179,9 +179,9 @@ def test_block_endpoint_guards(client, monkeypatch):
     db.x("INSERT INTO devices(mac,ip,first_seen,last_seen) VALUES('aa-bb-cc-00-00-01','192.168.1.1',0,0)")
     monkeypatch.setattr(mon, "gateway", "192.168.1.1")
     monkeypatch.setattr(router, "block", lambda mac, dry: {"done": False, "plan": {"called": mac, "dry": dry}})
-    router.status["connected"] = False
+    monkeypatch.setattr(router, "need_session", lambda: False)
     assert client.post("/api/router/block", json={"mac": "aa-bb-cc-00-00-07"}).status_code == 400   # router not connected
-    router.status["connected"] = True
+    monkeypatch.setattr(router, "need_session", lambda: True)
     try:
         assert client.post("/api/router/block", json={"mac": "bad;mac"}).status_code == 400
         assert client.post("/api/router/block", json={"mac": "aa-bb-cc-00-00-99"}).status_code == 404  # not a known device

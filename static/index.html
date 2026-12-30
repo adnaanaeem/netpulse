@@ -37,12 +37,6 @@
       </div>
       <div id="chips" class="chips"></div>
       <small id="mapnote" class="note">Pings start from your nearest measured city and are shown 5× slower than real time: the farther or slower the city, the longer the trip.</small></div>
-    <div class="panel" data-p="programs"><h2>Programs online now <small id="pcount"></small><button class="ex" data-ex="programs">Explain this</button></h2>
-      <p class="exbox hidden"></p>
-      <ul id="groups" class="list bars"></ul>
-      <button id="rawbtn" class="link detail">Show details</button>
-      <table id="raw" class="hidden"><thead><tr><th>Program</th><th>PID</th><th>Remote</th><th>Port</th><th>State</th></tr></thead><tbody></tbody></table>
-      <p id="adminnote" class="note hidden">Some programs are hidden from a normal user. Run NetPulse as administrator to see their names.</p></div>
     <div class="panel" data-p="speed"><h2>Internet speed <button class="ex" data-ex="speed">Explain this</button></h2>
       <p class="exbox hidden"></p>
       <div class="scards"><div class="scard"><small>Download</small><b id="sdl" class="big">–</b><small id="sdlsub">Not tested yet</small></div><div class="scard"><small>Upload</small><b id="sul" class="big up">–</b><small id="sulsub">Click Test speed</small></div></div>
@@ -52,6 +46,12 @@
       <label class="plan">Your plan (Mbps) <input id="plan" type="number" min="1" max="10000" inputmode="numeric" placeholder="e.g. 50"></label>
       <button id="sbtn" class="primary" type="button">Test speed</button>
       <p class="note">The test runs only when you click. It uses about 30 MB of data and talks only to Cloudflare's public speed servers.</p></div>
+    <div class="panel" data-p="programs"><h2>Programs online now <small id="pcount"></small><button class="ex" data-ex="programs">Explain this</button></h2>
+      <p class="exbox hidden"></p>
+      <ul id="groups" class="list bars"></ul>
+      <button id="rawbtn" class="link detail">Show details</button>
+      <table id="raw" class="hidden"><thead><tr><th>Program</th><th>PID</th><th>Remote</th><th>Port</th><th>State</th></tr></thead><tbody></tbody></table>
+      <p id="adminnote" class="note hidden">Some programs are hidden from a normal user. Run NetPulse as administrator to see their names.</p></div>
   </section>
   <section class="col">
     <div class="panel grow" data-p="devices"><h2>Devices online <small id="dcount"></small> <small id="verdicts"></small><button class="ex" data-ex="devices">Explain this</button></h2>

@@ -121,7 +121,7 @@ def _block_target(mac: str) -> str:
         raise HTTPException(404, "Unknown device")
     if dev["role"]:
         raise HTTPException(400, "This PC and the router can never be blocked.")
-    if not router.status["connected"]:
+    if not router.need_session():
         raise HTTPException(400, "Connect the router first.")
     return mac
 
@@ -145,7 +145,7 @@ def router_unblock(b: BlockReq):
 
 @app.get("/api/router/blocked")
 def router_blocked():
-    return {"blocked": _router_call(router.blocked_macs) if router.status["connected"] else []}
+    return {"blocked": _router_call(router.blocked_macs) if router.need_session() else []}
 
 
 @app.post("/api/router/disconnect")

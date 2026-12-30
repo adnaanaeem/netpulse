@@ -5,6 +5,7 @@ import http.cookiejar
 import ipaddress
 import json
 import re
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -16,8 +17,10 @@ _WANT = re.compile(r"lan|wlan|dhcp|dev|host|client|mac|access|assoc|topo|wifi|fi
 
 status = {"saved": False, "connected": False, "message": "Not connected", "devices": 0, "tags": [], "log": [], "at": None}
 _sess: dict = {}
-_RETRY_S = 300       # never re-login more often than this: wrong logins can lock the router
+_lock = threading.RLock()  # this router handles one conversation at a time: reads and changes must never interleave
+_RETRY_S = 30        # background re-login at most this often; a rejected password stops all retries (it could lock the router)
 _auto = {"last": 0.0, "rejected": False}
+_last = {"host": None}  # gateway we last logged in to, so actions can log in again on demand
 
 
 # --- saved login: Windows Credential Manager (encrypted for this Windows user), never a plain file -----------
@@ -88,7 +91,7 @@ def _get(host: str, path: str, timeout=8) -> str:
     return _open(host).open(f"http://{host}{path}", timeout=timeout).read().decode("utf-8", "replace")
 
 
-def connect(host: str, username: str, password: str) -> dict:
+def _connect(host: str, username: str, password: str) -> dict:
     _sess.clear()
     status.update(connected=False, message="Connecting…", devices=0, tags=[], log=[])
     try:
@@ -103,6 +106,7 @@ def connect(host: str, username: str, password: str) -> dict:
         if not data.get("login_need_refresh"):
             raise ValueError("Router rejected the login (wrong username or password, or it is temporarily locked)")
         _sess.update(host=host, token=data.get("sess_token"))
+        _last["host"] = host
         status.update(connected=True, message="Connected", at=time.time())
         _auto["rejected"] = False
     except Exception as e:
@@ -120,10 +124,37 @@ def disconnect():
 
 
 def devices() -> list[dict]:
-    """Find the router pages that list clients, return the devices they report. Also records every page tried."""
-    if not _sess.get("host"):
-        return []
-    host, found, log = _sess["host"], {}, []
+    """Devices the router reports. Tries the one page known to list clients first; probes other pages only if that finds nothing."""
+    with _lock:
+        if not _sess.get("host"):
+            return []
+        host, found, log = _sess["host"], {}, []
+        for attempt in (1, 2):  # one retry before declaring the session dead
+            try:
+                xml = _get(host, "/?_type=menuData&_tag=wlan_homepage_lua.lua")
+                for d in parse_instances(xml):
+                    if not d["link"]:
+                        d["link"] = "Wi-Fi"  # a WLAN page only lists Wi-Fi clients
+                    found.setdefault(d["mac"], d)
+                note = "" if found else "; reply: " + (re.search(r"IF_ERRORSTR>([^<]*)", xml) or [None, re.sub(r"\s+", " ", xml)[:100]])[1]
+                log.append(f"read {attempt}: wlan_homepage_lua.lua: {len(xml)} bytes, {len(found)} devices{note}")
+            except OSError as e:
+                log.append(f"read {attempt} error: {e}")
+            if found:
+                break
+            time.sleep(1.0)
+        if not found:
+            log += _discover(host, found)
+        status.update(log=log[-40:], devices=len(found), at=time.time())
+        if not found and status["connected"]:
+            _sess.clear()  # most likely the router ended our session; ensure() logs in again (rate-limited)
+            status.update(connected=False, message="Session ended or no device list found; will retry with the saved login")
+        return list(found.values())
+
+
+def _discover(host: str, found: dict) -> list[str]:
+    """Slow path: probe every page that looks like it lists clients, and note any MAC-filter pages."""
+    log = []
     try:
         page = _get(host, "/")
         ids = sorted(set(re.findall(r'"id"\s*:\s*"([A-Za-z0-9_.]+)"', page)) | set(re.findall(r"_tag=([A-Za-z0-9_.]+)", page)))
@@ -134,29 +165,18 @@ def devices() -> list[dict]:
             except OSError:
                 continue
             devs = parse_instances(xml)
-            for d in devs:  # a WLAN page only lists Wi-Fi clients
-                if not d["link"] and "wlan" in tag.lower():
-                    d["link"] = "Wi-Fi"
-            # field names only (never values) so format problems can be diagnosed without exposing data
-            first = re.search(r"<Instance>(.*?)</Instance>", xml, re.S)
-            hint = ("; fields: " + ",".join(re.findall(r"<ParaName>([^<]*)</ParaName>", first.group(1)))) if devs and first else ""
-            err = re.search(r"<IF_ERRORSTR>([^<]*)", xml) if len(xml) < 600 else None
-            log.append(f"{tag}: {len(xml)} bytes, {len(devs)} devices{hint}" + (f"; reply: {err.group(1)}" if err else ""))
+            log.append(f"{tag}: {len(xml)} bytes, {len(devs)} devices")
             for d in devs:
                 found.setdefault(d["mac"], d)
     except Exception as e:
         log.append(f"error: {e}")
-    status.update(log=log[-40:], devices=len(found), at=time.time())
-    if not found and status["connected"]:
-        _sess.clear()  # most likely the router ended our session; ensure() logs in again (rate-limited)
-        status.update(connected=False, message="Session ended or no device list found; will retry with the saved login")
-    return list(found.values())
+    return log
 
 
 _TAG = re.compile(r"^[A-Za-z0-9_.]{1,64}$")
 
 
-def inspect(tag: str, grep: str | None = None, data: str | None = None) -> dict:
+def _inspect(tag: str, grep: str | None = None, data: str | None = None) -> dict:
     """Read-only look at one router page: field names and structure only (GET requests, nothing is changed)."""
     if not _sess.get("host"):
         raise ValueError("Router is not connected")
@@ -218,7 +238,7 @@ def _post(tag: str, fields: dict) -> str:
     return last
 
 
-def acl_state() -> dict:
+def _acl_state() -> dict:
     if not _sess.get("host"):
         raise ValueError("Router is not connected")
     host = _sess["host"]
@@ -227,7 +247,7 @@ def acl_state() -> dict:
                            _get(host, "/?_type=menuData&_tag=wlan_macfilterrule_lua.lua"))
 
 
-def block(mac: str, dry_run: bool = True) -> dict:
+def _block(mac: str, dry_run: bool = True) -> dict:
     state = acl_state()
     plan = plan_block(state, mac)
     if dry_run or not (plan["add_rule"] or plan["set_ban"]):
@@ -243,7 +263,7 @@ def block(mac: str, dry_run: bool = True) -> dict:
     return {"done": not (after["add_rule"] or after["set_ban"]), "plan": plan, "verified": not (after["add_rule"] or after["set_ban"])}
 
 
-def unblock(mac: str, dry_run: bool = True) -> dict:
+def _unblock(mac: str, dry_run: bool = True) -> dict:
     ids = plan_unblock(acl_state(), mac)
     if dry_run or not ids:
         return {"done": False, "rules": len(ids)}
@@ -254,5 +274,49 @@ def unblock(mac: str, dry_run: bool = True) -> dict:
     return {"done": not plan_unblock(acl_state(), mac), "rules": len(ids)}
 
 
-def blocked_macs() -> list[str]:
+def _blocked_macs() -> list[str]:
     return sorted({r["mac"] for r in acl_state()["rules"]})
+
+
+def inspect(*a, **k):
+    with _lock:
+        need_session()
+        return _inspect(*a, **k)
+
+
+def acl_state(*a, **k):
+    with _lock:
+        need_session()
+        return _acl_state(*a, **k)
+
+
+def block(*a, **k):
+    with _lock:
+        return _block(*a, **k)
+
+
+def unblock(*a, **k):
+    with _lock:
+        return _unblock(*a, **k)
+
+
+def blocked_macs(*a, **k):
+    with _lock:
+        return _blocked_macs(*a, **k)
+
+
+def connect(*a, **k):
+    with _lock:
+        return _connect(*a, **k)
+
+
+def need_session() -> bool:
+    """True if we have a live router session; otherwise try once to log in again with the saved login."""
+    with _lock:
+        if _sess.get("host"):
+            return True
+        creds, host = load_login(), _last["host"]
+        if not creds or not host or _auto["rejected"]:
+            return False
+        _connect(host, *creds)
+        return bool(_sess.get("host"))
