@@ -98,11 +98,11 @@ def router_status():
 
 
 @app.get("/api/router/inspect")
-def router_inspect(tag: str, grep: str | None = None):
+def router_inspect(tag: str, grep: str | None = None, data: str | None = None):
     if grep is not None and not re.fullmatch(r"[A-Za-z0-9_|. ]{1,60}", grep):
         raise HTTPException(400, "bad pattern")
     try:
-        return router.inspect(tag, grep)
+        return router.inspect(tag, grep, data)
     except ValueError as e:
         raise HTTPException(400, str(e))
 

@@ -163,17 +163,46 @@ const NS = "http://www.w3.org/2000/svg";
 const svg = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
 $("map").append(svg("path", { d: WORLD_PATH, class: "land" }));
 const colour = ms => ms == null ? "#888" : ms < 100 ? "#39ff88" : ms < 250 ? "#ffd84d" : "#ff7a4d";
+// ---- animated ping map: pulses travel from your nearest city to each city; trip time ~ measured latency ----
+const MAP_SLOW = 5;                                   // shown 5x slower than real time, so 300 ms is a 1.5 s trip
+const PLACE = { London: "t", Oregon: "l", Virginia: "b", Tokyo: "l", Mumbai: "r", UAE: "l", Singapore: "r", "São Paulo": "r", "Cape Town": "b", Sydney: "b" };
+let mapSig = "", msEls = {};
+function buildMap(pts, origin, still) {
+  const layer = $("pings"), labels = $("mlabels"); layer.replaceChildren(); labels.replaceChildren(); msEls = {};
+  pts.forEach((p, i) => {
+    const col = colour(p.ms), live = p.ms != null && p !== origin;
+    if (live) {
+      const d = `M${origin.x},${origin.y} Q${(origin.x + p.x) / 2},${(origin.y + p.y) / 2 - Math.hypot(p.x - origin.x, p.y - origin.y) * 0.28} ${p.x},${p.y}`;
+      layer.append(svg("path", { d, fill: "none", stroke: col, "stroke-width": 0.5, "stroke-opacity": still ? 0.55 : 0.4, "stroke-dasharray": "1.5 1.5" }));
+      if (!still) {
+        const move = Math.max(0.5, p.ms * MAP_SLOW / 1000), total = 2 * move + 1, delay = (i * 0.25).toFixed(2) + "s", f = n => (n / total).toFixed(3);
+        const ball = svg("circle", { r: 1.4, fill: "#fff", opacity: 0.95 });
+        ball.append(svg("animateMotion", { path: d, dur: total + "s", begin: delay, repeatCount: "indefinite", calcMode: "linear", keyPoints: "0;1;0;0", keyTimes: `0;${f(move)};${f(2 * move)};1` }));
+        const ring = svg("circle", { cx: p.x, cy: p.y, r: 1.8, fill: "none", stroke: col, "stroke-width": 0.5, opacity: 0 });
+        const begin = (i * 0.25 + move).toFixed(2) + "s";
+        ring.append(svg("animate", { attributeName: "r", values: "1.8;8;8", keyTimes: "0;0.3;1", dur: total + "s", begin, repeatCount: "indefinite" }),
+                    svg("animate", { attributeName: "opacity", values: "0.9;0;0", keyTimes: "0;0.3;1", dur: total + "s", begin, repeatCount: "indefinite" }));
+        layer.append(ring, ball);
+      }
+    }
+    layer.append(svg("circle", { cx: p.x, cy: p.y, r: p === origin ? 2.4 : 1.9, fill: col, stroke: "#000", "stroke-width": 0.4 }));
+    if (p === origin && !still) layer.append(svg("circle", { cx: p.x, cy: p.y, r: 2.4, fill: "none", stroke: col, "stroke-width": 0.6, opacity: 0 }));
+    const lab = el("div", null, "mlabel " + (PLACE[p.city] || "r") + (p === origin ? " origin" : ""));
+    lab.style.left = (p.x / 360 * 100).toFixed(2) + "%"; lab.style.top = ((p.y - 8) / 140 * 100).toFixed(2) + "%";
+    const ms = el("i", ""); ms.style.color = col; msEls[p.city] = ms;
+    lab.append(el("b", p.city), ms); if (p === origin) lab.append(el("em", "nearest to you"));
+    labels.append(lab);
+  });
+}
 async function tickMap() {
-  const rows = await j("/api/latency"), m = $("map");
-  m.querySelectorAll(".pt").forEach(n => n.remove());
-  const chips = [];
-  for (const r of rows) {
-    const g = svg("g", { class: "pt" }), c = svg("circle", { cx: r.lon + 180, cy: 90 - r.lat, r: 1.6, fill: colour(r.ms) });
-    const t = svg("title", {}); t.textContent = `${r.city} ${r.ms == null ? "no reply" : Math.round(r.ms) + " ms"}`; c.append(t); g.append(c); m.append(g);
-    const chip = el("div", null, "chip"), dot = el("i"); dot.style.background = colour(r.ms);
-    chip.append(dot, el("span", r.city), el("span", r.ms == null ? "–" : Math.round(r.ms) + " ms", "mono")); chip.lastChild.style.color = colour(r.ms); chips.push(chip);
-  }
-  $("chips").replaceChildren(...chips);
+  const rows = await j("/api/latency"), still = reduced();
+  const pts = rows.map(r => ({ ...r, x: r.lon + 180, y: 90 - r.lat })), ok = pts.filter(p => p.ms != null);
+  const origin = ok.length ? ok.reduce((a, b) => (a.ms <= b.ms ? a : b)) : null;
+  const sig = pts.map(p => p.city + ":" + (p.ms == null ? "x" : Math.round(p.ms / 40))).join("|") + "|" + still; // rebuild only when a trip time visibly changes
+  if (origin && sig !== mapSig) { mapSig = sig; buildMap(pts, origin, still); }
+  pts.forEach(p => { if (msEls[p.city]) { msEls[p.city].textContent = p.ms == null ? " –" : " " + Math.round(p.ms) + " ms"; msEls[p.city].style.color = colour(p.ms); } });
+  $("chips").replaceChildren(...pts.map(p => { const chip = el("div", null, "chip"), dot = el("i"); dot.style.background = colour(p.ms);
+    const v = el("span", p.ms == null ? "–" : Math.round(p.ms) + " ms", "mono"); v.style.color = colour(p.ms); chip.append(dot, el("span", p.city), v); return chip; }));
 }
 
 async function tickProt() {

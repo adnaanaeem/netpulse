@@ -124,3 +124,16 @@ button.primary:hover:not(:disabled){background:var(--glow);filter:brightness(1.1
   .bars li{grid-template-columns:minmax(0,1fr) 90px;row-gap:2px}
   .bars .mono{grid-column:1/-1;text-align:left}
 }
+/* animated ping map */
+.mapwrap{position:relative;margin-top:8px;border-radius:8px;overflow:hidden;background:var(--bg)}
+.mapwrap #map{margin-top:0;border-radius:0}
+#pings{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+#mlabels{position:absolute;inset:0;pointer-events:none}
+.mlabel{position:absolute;white-space:nowrap;font:600 11px "Segoe UI",system-ui,sans-serif;color:var(--text);text-shadow:0 0 3px #000,0 0 3px #000,0 0 6px #000;line-height:1.15}
+.mlabel b{font-weight:700}.mlabel i{font:600 10.5px Consolas,monospace;font-style:normal;margin-left:4px}
+.mlabel em{display:block;font:500 9.5px "Segoe UI",sans-serif;color:var(--glow);font-style:normal}
+.mlabel.r{transform:translate(8px,-50%)}.mlabel.l{transform:translate(calc(-100% - 8px),-50%);text-align:right}
+.mlabel.t{transform:translate(-50%,calc(-100% - 7px));text-align:center}.mlabel.b{transform:translate(-50%,7px);text-align:center}
+/* narrow panels: the labels would crowd each other, so show the chip list instead */
+@container (min-width:520px){.chips{display:none}}
+@container (max-width:519px){.mlabel{display:none}}

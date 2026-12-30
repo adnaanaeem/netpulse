@@ -156,13 +156,17 @@ def devices() -> list[dict]:
 _TAG = re.compile(r"^[A-Za-z0-9_.]{1,64}$")
 
 
-def inspect(tag: str, grep: str | None = None) -> dict:
+def inspect(tag: str, grep: str | None = None, data: str | None = None) -> dict:
     """Read-only look at one router page: field names and structure only (GET requests, nothing is changed)."""
     if not _sess.get("host"):
         raise ValueError("Router is not connected")
-    if not _TAG.match(tag) or _SKIP.search(tag):
+    if not (_TAG.match(tag) or tag == "main") or _SKIP.search(tag) or (data and (not _TAG.match(data) or _SKIP.search(data))):
         raise ValueError("That page name is not allowed")
     out = {}
+    if tag == "main":  # the router's own start page: only matching source lines are returned
+        txt = _get(_sess["host"], "/")
+        rx = re.compile(grep or "_sessionTmpToken", re.I)
+        return {"lines": [l.strip()[:240] for l in txt.splitlines() if rx.search(l)][:60]}
     for kind in ("menuView", "menuData"):
         try:
             txt = _get(_sess["host"], f"/?_type={kind}&_tag={tag}")
@@ -180,4 +184,11 @@ def inspect(tag: str, grep: str | None = None) -> dict:
             "other_tags": sorted(set(re.findall(r"_tag=([A-Za-z0-9_.]+)", txt)))[:40],
             "reply": (re.search(r"<IF_ERRORSTR>([^<]*)", txt) or [None, None])[1] if len(txt) < 600 else None,
         }
+    if data:  # page was opened first (like a browser does); now read one of its data sources: names and values
+        try:
+            txt = _get(_sess["host"], f"/?_type=menuData&_tag={data}")
+            inst = [dict(re.findall(r"<ParaName>([^<]*)</ParaName>\s*<ParaValue>([^<]*)</ParaValue>", b)) for b in re.findall(r"<Instance>(.*?)</Instance>", txt, re.S)]
+            out["data"] = {"bytes": len(txt), "instances": inst[:30], "reply": (re.search(r"<IF_ERRORSTR>([^<]*)", txt) or [None, None])[1]}
+        except OSError as e:
+            out["data"] = {"error": str(e)}
     return out

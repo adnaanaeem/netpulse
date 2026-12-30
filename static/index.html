@@ -30,8 +30,13 @@
   <section class="col mid">
     <div class="panel" data-p="map"><h2>Response time to the world <small>from this PC, approximate</small><button class="ex" data-ex="map">Explain this</button></h2>
       <p class="exbox hidden"></p>
-      <svg id="map" viewBox="0 8 360 140" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World map with measured response times"></svg>
-      <div id="chips" class="chips"></div></div>
+      <div id="mapwrap" class="mapwrap">
+        <svg id="map" viewBox="0 8 360 140" preserveAspectRatio="xMidYMid meet" role="img" aria-label="World map with measured response times to ten cities"></svg>
+        <svg id="pings" viewBox="0 8 360 140" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+        <div id="mlabels"></div>
+      </div>
+      <div id="chips" class="chips"></div>
+      <small id="mapnote" class="note">Pings start from your nearest measured city and are shown 5× slower than real time: the farther or slower the city, the longer the trip.</small></div>
     <div class="panel" data-p="programs"><h2>Programs online now <small id="pcount"></small><button class="ex" data-ex="programs">Explain this</button></h2>
       <p class="exbox hidden"></p>
       <ul id="groups" class="list bars"></ul>
