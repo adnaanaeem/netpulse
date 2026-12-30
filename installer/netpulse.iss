@@ -1,7 +1,7 @@
 ; Inno Setup script. Build the app first (pyinstaller netpulse.spec), then:  ISCC installer\netpulse.iss
 #define AppName "NetPulse"
 #ifndef AppVersion
-  #define AppVersion "0.1.1"
+  #define AppVersion "0.1.2"
 #endif
 
 [Setup]
