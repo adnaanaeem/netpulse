@@ -393,3 +393,10 @@ async function openBlock(x) {
     await tickBlocked(); tickDevices();
   };
 }
+
+// ---- Quit: stops NetPulse (useful when it runs without a console window) ----
+$("b-quit").onclick = async () => {
+  if (!confirm("Stop NetPulse? The dashboard will close and checks will stop until you start it again.")) return;
+  try { await fetch("/api/quit", { method: "POST" }); } catch { /* it is already going down */ }
+  document.body.replaceChildren(Object.assign(document.createElement("p"), { textContent: "NetPulse has stopped. You can close this tab. Start it again from the Start Menu.", style: "padding:40px;font:18px sans-serif;color:#d8f5e3" }));
+};

@@ -1,3 +1,5 @@
+import os
+import threading
 import time
 from pathlib import Path
 
@@ -26,6 +28,19 @@ async def guard(request: Request, call_next):
     resp = await call_next(request)
     resp.headers["Cache-Control"] = "no-cache"  # always revalidate so updates show after a restart
     return resp
+
+
+@app.get("/api/about")
+def about():
+    from . import __version__
+    return {"app": "NetPulse", "version": __version__}
+
+
+@app.post("/api/quit")
+def quit_app():
+    """Stop NetPulse (the Store build has no console window to close). Same Host/Origin guard as everything else."""
+    threading.Timer(0.4, os._exit, [0]).start()
+    return {"ok": True}
 
 
 @app.get("/api/state")

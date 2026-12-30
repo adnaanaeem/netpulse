@@ -37,4 +37,32 @@ imgs[-1].save(ROOT / "assets" / "netpulse.ico", sizes=[(s, s) for s in sizes], a
 imgs[-1].save(ROOT / "static" / "favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)], append_images=[imgs[0], imgs[2], imgs[3]])
 draw(180).save(ROOT / "static" / "icon-180.png")
 (ROOT / "static" / "favicon.svg").write_text(SVG, encoding="utf-8")
+
+# Microsoft Store / MSIX logos (packaging/msix/Assets): tile logos at 100% and 200%, app-list icons, store logo
+A = ROOT / "packaging" / "msix" / "Assets"
+A.mkdir(parents=True, exist_ok=True)
+
+
+def square(name, size):
+    draw(size).save(A / name)
+
+
+for scale, k in (("100", 1), ("200", 2)):
+    square(f"Square44x44Logo.scale-{scale}.png", 44 * k)
+    square(f"Square150x150Logo.scale-{scale}.png", 150 * k)
+    square(f"StoreLogo.scale-{scale}.png", 50 * k)
+    wide = Image.new("RGBA", (310 * k, 150 * k), (5, 13, 8, 255))
+    ic = draw(110 * k)
+    wide.paste(ic, ((310 * k - 110 * k) // 2, (150 * k - 110 * k) // 2), ic)
+    wide.save(A / f"Wide310x150Logo.scale-{scale}.png")
+# the manifest names the plain files; makeappx checks they exist (Windows then picks the best scaled variant)
+square("Square44x44Logo.png", 44)
+square("Square150x150Logo.png", 150)
+square("StoreLogo.png", 50)
+w = Image.new("RGBA", (310, 150), (5, 13, 8, 255))
+w.paste(draw(110), (100, 20), draw(110))
+w.save(A / "Wide310x150Logo.png")
+for t in (16, 24, 32, 48, 256):
+    square(f"Square44x44Logo.targetsize-{t}.png", t)
+    square(f"Square44x44Logo.targetsize-{t}_altform-unplated.png", t)
 print("icons written")

@@ -67,6 +67,44 @@ jobs:
       - name: Build the installer
         run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=${{ steps.v.outputs.version }} installer\netpulse.iss'
 
+      - name: Build the Microsoft Store variant (no console window)
+        env:
+          NETPULSE_WINDOWLESS: "1"
+        run: pyinstaller --noconfirm --distpath dist-store --workpath build-store netpulse.spec
+
+      - name: Smoke-test the Store variant
+        shell: pwsh
+        run: |
+          $env:NETPULSE_DATA = Join-Path $env:RUNNER_TEMP "np-data-store"
+          $exe = "dist-store\NetPulse\NetPulse.exe"
+          $b = [IO.File]::ReadAllBytes((Resolve-Path $exe)); $pe = [BitConverter]::ToInt32($b, 0x3C)
+          if ([BitConverter]::ToUInt16($b, $pe + 0x5C) -ne 2) { throw "The Store variant still has a console window" }
+          $p = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 25
+          $about = Invoke-RestMethod "http://127.0.0.1:8765/api/about"
+          if ($about.app -ne "NetPulse") { throw "The Store variant did not start" }
+          Invoke-RestMethod "http://127.0.0.1:8765/api/quit" -Method Post | Out-Null
+          Start-Sleep -Seconds 4
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force; throw "Quit did not stop the Store variant" }
+          "Store variant smoke test passed"
+
+      - name: Package for the Microsoft Store (MSIX, unsigned: Microsoft signs it)
+        shell: pwsh
+        env:
+          ID_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          ID_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          ID_DISPLAY: ${{ vars.MSIX_PUBLISHER_DISPLAY }}
+        run: |
+          $args = @{ Source = "dist-store\NetPulse"; Version = "${{ steps.v.outputs.version }}.0"; Out = "NetPulse-Store-${{ steps.v.outputs.version }}.msix" }
+          if ($env:ID_NAME) { $args.IdentityName = $env:ID_NAME; $args.Publisher = $env:ID_PUBLISHER; $args.PublisherDisplay = $env:ID_DISPLAY }
+          else { "No Store identity is configured: building with a placeholder identity (cannot be submitted)." }
+          .\packaging\msix\build_msix.ps1 @args
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetPulse-Store-${{ steps.v.outputs.version }}
+          path: NetPulse-Store-*.msix
+
       - name: Checksum and release notes
         id: notes
         shell: pwsh

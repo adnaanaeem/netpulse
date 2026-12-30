@@ -192,3 +192,13 @@ def test_block_endpoint_guards(client, monkeypatch):
         assert r["plan"]["dry"] is False
     finally:
         router.status["connected"] = False
+
+
+def test_about_and_quit_are_guarded(client, monkeypatch):
+    from netpulse import main
+    assert client.get("/api/about").json()["app"] == "NetPulse"
+    assert client.post("/api/quit", headers={"host": "evil.com"}).status_code == 403          # wrong Host: never stops the app
+    assert client.post("/api/quit", headers={"origin": "http://evil.com"}).status_code == 403  # a web page elsewhere cannot stop it
+    started = []
+    monkeypatch.setattr(main.threading, "Timer", lambda delay, fn, args: type("T", (), {"start": lambda self: started.append(fn)})())
+    assert client.post("/api/quit").json() == {"ok": True} and started == [main.os._exit]      # never really exits inside a test
