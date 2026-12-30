@@ -109,10 +109,7 @@ class Monitor:
 
     def merge_router(self):
         ln = netinfo.local_network()
-        router.ensure(self.gateway, ln[1] if ln else None)  # auto-login with the saved password
-        if not router.status["connected"]:
-            return
-        for d in router.devices():
+        for d in router.refresh(self.gateway, ln[1] if ln else None):  # auto-login with the saved password, then read
             db.x("UPDATE devices SET router_name=COALESCE(?,router_name), link=COALESCE(?,link), rssi=? WHERE mac=?",
                  (d["name"], d["link"], d["rssi"], d["mac"]))
 

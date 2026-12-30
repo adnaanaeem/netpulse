@@ -10,7 +10,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from ..parsers.zte import norm_mac, parse_acl_state, parse_instances, plan_block, plan_unblock
+from ..parsers.zte import norm_mac, parse_acl_state, parse_all_instances, parse_instances, plan_block, plan_unblock
 
 _SKIP = re.compile(r"reset|reboot|restart|upgrade|restore|factory|logout|backup|password|passwd|delete|remove", re.I)
 _WANT = re.compile(r"lan|wlan|dhcp|dev|host|client|mac|access|assoc|topo|wifi|filter|block|parent", re.I)
@@ -56,6 +56,11 @@ def forget_login():
 
 def ensure(host: str | None, my_net, now: float | None = None) -> bool:
     """Reconnect with the saved login if we are not connected. One try per 5 minutes; none after a rejected password."""
+    with _lock:  # check and log in as one step, so two loops can never both log in
+        return _ensure(host, my_net, now)
+
+
+def _ensure(host, my_net, now):
     now = time.time() if now is None else now
     if status["connected"] or _auto["rejected"] or not gateway_ok(host, my_net) or now - _auto["last"] < _RETRY_S:
         return False
@@ -107,6 +112,7 @@ def _connect(host: str, username: str, password: str) -> dict:
             raise ValueError("Router rejected the login (wrong username or password, or it is temporarily locked)")
         _sess.update(host=host, token=data.get("sess_token"))
         _last["host"] = host
+        _get(host, "/")  # a browser reloads the start page after login (login_need_refresh); that completes the session
         status.update(connected=True, message="Connected", at=time.time())
         _auto["rejected"] = False
     except Exception as e:
@@ -131,6 +137,7 @@ def devices() -> list[dict]:
         host, found, log = _sess["host"], {}, []
         for attempt in (1, 2):  # one retry before declaring the session dead
             try:
+                _get(host, "/?_type=menuView&_tag=homePage")  # this router remembers the last page viewed: return to Home so its data can be read
                 xml = _get(host, "/?_type=menuData&_tag=wlan_homepage_lua.lua")
                 for d in parse_instances(xml):
                     if not d["link"]:
@@ -228,7 +235,9 @@ def _reply(txt: str) -> str:
 
 def _post(tag: str, fields: dict) -> str:
     host, last = _sess["host"], "NoToken"
-    for tok in _tokens(_get(host, "/")):  # a fresh token per change
+    toks = _tokens(_get(host, "/"))                       # the token lives on the start page...
+    _get(host, "/?_type=menuView&_tag=wlanAdvanced")      # ...but the change must come from the Wi-Fi page the router last saw
+    for tok in toks:
         body = urllib.parse.urlencode([*fields.items(), ("_sessionTOKEN", tok)]).encode()
         req = urllib.request.Request(f"http://{host}/?_type=menuData&_tag={tag}", data=body,
                                      headers={"Content-Type": "application/x-www-form-urlencoded"})
@@ -247,9 +256,29 @@ def _acl_state() -> dict:
                            _get(host, "/?_type=menuData&_tag=wlan_macfilterrule_lua.lua"))
 
 
+def _enabled_aps() -> tuple[set[str], set[str]]:
+    """Wi-Fi networks that are switched on (main and guest), and which of them are guest networks. Empty if unreadable."""
+    host, on, guest = _sess["host"], set(), set()
+    for view, data, is_guest in (("wlanBasic", "wlan_wlansssidconf_lua.lua", False), ("localNetGuestwifi", "wlan_guestwifi_lua.lua", True)):
+        try:
+            _get(host, f"/?_type=menuView&_tag={view}")  # open the page first, as a browser does
+            for i in parse_all_instances(_get(host, f"/?_type=menuData&_tag={data}")):
+                if re.fullmatch(r"DEV\.WIFI\.AP\d+", i.get("_InstID", "")) and i.get("Enable") == "1":
+                    on.add(i["_InstID"])
+                    if is_guest:
+                        guest.add(i["_InstID"])
+        except OSError:
+            return set(), set()
+    return on, guest
+
+
 def _block(mac: str, dry_run: bool = True) -> dict:
+    on, guest = _enabled_aps()                 # only networks that are switched on; if that can't be read, all of them (safer)
     state = acl_state()
-    plan = plan_block(state, mac)
+    plan = plan_block(state, mac, on or None)
+    for ap in guest:
+        if ap in plan["names"]:
+            plan["names"][ap] += " (guest Wi-Fi)"
     if dry_run or not (plan["add_rule"] or plan["set_ban"]):
         return {"done": False, "plan": plan, "already": not (plan["add_rule"] or plan["set_ban"])}
     mc = norm_mac(mac).replace("-", ":")
@@ -259,7 +288,7 @@ def _block(mac: str, dry_run: bool = True) -> dict:
         r = _post(tag, f)
         if r != "SUCC":
             return {"done": False, "plan": plan, "error": f"Router answered '{r}' for {f.get('Interface') or f['_InstID']}"}
-    after = plan_block(acl_state(), mac)
+    after = plan_block(acl_state(), mac, on or None)
     return {"done": not (after["add_rule"] or after["set_ban"]), "plan": plan, "verified": not (after["add_rule"] or after["set_ban"])}
 
 
@@ -320,3 +349,10 @@ def need_session() -> bool:
             return False
         _connect(host, *creds)
         return bool(_sess.get("host"))
+
+
+def refresh(host, my_net) -> list[dict]:
+    """Background heartbeat: log in if needed, then read the device list, all under one lock."""
+    with _lock:
+        ensure(host, my_net)
+        return devices() if status["connected"] else []
