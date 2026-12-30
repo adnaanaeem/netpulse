@@ -134,3 +134,8 @@ User checks Phase 1 in browser (http://127.0.0.1:8765/), then start Phase 2. Ope
 - Bug found by live testing and fixed: live window could empty after a long gap between chunks (IndexError). Test added.
 - Gauge is skipped when the OS asks for reduced motion (a text status is shown instead). Esc or Cancel stops the test.
 - Router: reading the Wi-Fi advanced page showed a per-network MAC filter (tags `wlan_macfilteraclpolicy_lua.lua` policy and `wlan_macfilterrule_lua.lua` rule list; the global on/off lives on `filterCriteria` via `firewall_filterglobal_lua.lua`). Still NOT built: one-click Block. Next: read those two pages (read-only), then write with a confirm dialog, never switching the filter to allow-list mode, never blocking this PC or the router.
+
+## 18. UI audit (2026-12-30)
+- Checked by script (overlap / cut-off text / sideways scroll) and by screenshots at 1440, 1180, 900 and 420 px. Fixed: panel headings are now a flex row (the floated Explain button used to hang into the Suggested-to-block box), Programs rows move details below the name in narrow panels (container query), alert times never wrap, stale 'Windows Media Connect' model cleared on start.
+- Speed popup verified: Cancel, Esc, and all four themes (emerald, ocean, amber, violet).
+- One-click Block still NOT built. Blocker: the saved router login was gone from Windows Credential Manager (Disconnect & forget login was probably clicked), so the filter pages could not be read. Next: user reconnects (Remember ticked), then read `wlanAdvanced` (menuView) for the MAC-filter form fields and POST format, then build.
