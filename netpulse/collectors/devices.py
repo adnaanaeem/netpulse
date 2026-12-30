@@ -59,3 +59,27 @@ def scan() -> int | None:
     if first_scan:
         db.alert("info", f"First scan found {len(found)} devices. Mark the ones you know as trusted.")
     return len(found)
+
+
+def merge_changed_macs() -> int:
+    """Phones rotate their private Wi-Fi address, so one phone can show up as a new device. Merge entries that
+    share a name, both use private addresses, and were never online at the same time. Returns merges done."""
+    groups: dict[str, list[dict]] = {}
+    for r in db.q("SELECT * FROM devices"):
+        key = (r["router_name"] or r["name"] or "").strip().lower()
+        if key and fingerprint.is_private_mac(r["mac"]):
+            groups.setdefault(key, []).append(r)
+    merged = 0
+    for rows in groups.values():
+        rows.sort(key=lambda r: -r["last_seen"])
+        keep = rows[0]
+        for old in rows[1:]:
+            if old["last_seen"] >= keep["first_seen"] + 300:  # overlapped in time: two real devices (e.g. same phone model)
+                continue
+            db.x("UPDATE devices SET trusted=?, custom_name=?, first_seen=? WHERE mac=?",
+                 (old["trusted"] if keep["trusted"] == 0 else keep["trusted"], keep["custom_name"] or old["custom_name"],
+                  min(old["first_seen"], keep["first_seen"]), keep["mac"]))
+            db.x("DELETE FROM devices WHERE mac=?", (old["mac"],))
+            db.alert("info", f"{keep['router_name'] or keep['name']} changed its Wi-Fi address; kept one entry")
+            merged += 1
+    return merged

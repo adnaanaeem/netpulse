@@ -145,3 +145,20 @@ def test_block_suggestions():
     assert reasons({**base, "role": "router"}, now) == []                 # router / this PC: never suggested
     assert reasons({**base, "trusted": -1}, now) == ["You marked this device as not yours"]
     assert reasons({**base, "first_seen": now - 10 * 86400, "name": "Galaxy"}, now) == []   # one weak sign only: no suggestion
+
+
+def test_merge_phone_that_changed_private_mac(client):
+    ins = "INSERT INTO devices(mac,ip,router_name,trusted,custom_name,first_seen,last_seen) VALUES(?,?,?,?,?,?,?)"
+    db.x(ins, ("e2-aa-bb-cc-dd-03", "192.168.1.4", "Redmi", 1, "Ali phone", 1000, 5000))       # old address, last seen 5000
+    db.x(ins, ("c6-aa-bb-cc-dd-01", "192.168.1.50", "Redmi", 0, None, 6000, 9000))             # new address, first seen after
+    assert devices.merge_changed_macs() == 1
+    rows = db.q("SELECT * FROM devices")
+    assert len(rows) == 1 and rows[0]["mac"] == "c6-aa-bb-cc-dd-01"
+    assert rows[0]["trusted"] == 1 and rows[0]["custom_name"] == "Ali phone" and rows[0]["first_seen"] == 1000
+
+
+def test_same_model_two_phones_not_merged(client):
+    ins = "INSERT INTO devices(mac,ip,router_name,trusted,first_seen,last_seen) VALUES(?,?,?,?,?,?)"
+    db.x(ins, ("e2-aa-bb-cc-dd-03", "192.168.1.4", "Redmi", 1, 1000, 9000))   # both online together: two phones
+    db.x(ins, ("c6-aa-bb-cc-dd-01", "192.168.1.50", "Redmi", 0, 2000, 9000))
+    assert devices.merge_changed_macs() == 0 and len(db.q("SELECT * FROM devices")) == 2

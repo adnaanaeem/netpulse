@@ -121,3 +121,9 @@ User checks Phase 1 in browser (http://127.0.0.1:8765/), then start Phase 2. Ope
 - Block... is offered on every device except this PC and the router (API field `role`). It still only shows manual MAC-filter steps.
 - Added read-only `GET /api/router/inspect?tag=` (router.inspect) that returns field names/structure of a router page (menuView + menuData), refusing reset/reboot/etc. names. PURPOSE: after the user reconnects the router (Connect router, Remember ticked), inspect tags `filterCriteria` and `parentCtrl` (and any other MAC-filter page found in the dialog log), read how the filter form is submitted, then build one-click blocking WITH a confirm dialog, a guard against blocking this PC/the router, and no change of filter mode (never switch to allow-list). NOT built yet: waiting for the user to reconnect the router.
 - Closed connections (PID 0, TIME_WAIT) are no longer labelled 'needs admin' and are not counted as programs.
+
+## 16. Duplicate devices after a MAC/IP change (2026-12-30)
+- Cause: phones with private Wi-Fi addresses can get a new MAC (and a new IP), and devices are keyed by MAC, so the same phone showed up twice.
+- Fix: `devices.merge_changed_macs()` runs after each scan (after router names are merged). Entries merge only if they share a name, both MACs are private, and they were never online together. Verdict, custom name and first_seen carry over; an info alert says it merged. Two phones of the same model online together are NOT merged. Tests cover both cases.
+- Privacy rule for this repo: never put real device names, MACs or IPs from the owner's network in code, tests or notes. Tests use made-up addresses.
+- 'Test speed did nothing' came from the app not running while the page stayed open. The speed test itself works.

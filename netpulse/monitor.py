@@ -88,6 +88,7 @@ class Monitor:
             try:
                 n = devices.scan()
                 self.merge_router()
+                devices.merge_changed_macs()  # after router names are known
                 self.scan_state.update(count=n, last=time.time(),
                                        note="" if n is not None else "Not connected to a private network")
             except Exception as e:
