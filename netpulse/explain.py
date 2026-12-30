@@ -65,7 +65,7 @@ def _protection(c):
     if not p:
         return "NetPulse is still reading your protection status."
     av = p["antivirus"]
-    parts = ["Antivirus: " + ("; ".join(f"{a['name']} is {'on' if a['on'] else 'OFF'}"
+    parts = ["Antivirus: " + ("couldn't be read just now" if av is None else "; ".join(f"{a['name']} is {'on' if a['on'] else 'OFF'}"
                                           f"{'' if a['up_to_date'] else ' and out of date'}" for a in av) if av else "none found")]
     if p["firewall"] is not None:
         off = [k for k, v in p["firewall"].items() if not v]

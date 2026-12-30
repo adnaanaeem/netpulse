@@ -34,8 +34,9 @@ def last_update_days() -> int | None:
 
 
 def snapshot() -> dict:
-    av = parse_av(_ps("Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct"
-                      " | Select-Object displayName,productState | ConvertTo-Json -Compress"))
+    raw = _ps("Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct"
+              " | Select-Object displayName,productState | ConvertTo-Json -Compress")
+    av = parse_av(raw) if raw.strip() else None  # no output at all = the read failed (slow PowerShell), not "no antivirus"
     fw = parse_firewall(_ps("Get-NetFirewallProfile | Select-Object Name,Enabled | ConvertTo-Json -Compress"))
     rdp = _reg(r"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections")
     return {"antivirus": av, "firewall": fw, "update_days": last_update_days(),

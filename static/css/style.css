@@ -138,3 +138,8 @@ button.primary:hover:not(:disabled){background:var(--glow);filter:brightness(1.1
 @container (min-width:520px){.chips{display:none}}
 @container (max-width:519px){.mlabel{display:none}}
 .sig.ok{color:#39ff88}.sig.warn{color:#ffd84d}.sig.bad{color:#ff9a6b}
+.sigline{display:flex;align-items:center;gap:8px;margin-top:2px;font-size:12px}
+.sigbars{display:inline-flex;align-items:flex-end;gap:2px;height:14px}
+.sigbars i{display:block;width:4px;border-radius:1px;background:#ffffff26}
+.sigbars i:nth-child(1){height:5px}.sigbars i:nth-child(2){height:8px}.sigbars i:nth-child(3){height:11px}.sigbars i:nth-child(4){height:14px}
+.sigbars i.on{background:var(--c)}

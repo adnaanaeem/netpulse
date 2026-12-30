@@ -5,7 +5,7 @@ import webbrowser
 
 import uvicorn
 
-from netpulse import db, security
+from netpulse import __version__, db, security
 
 
 def free_port(pref=8765) -> int:
@@ -24,6 +24,9 @@ def main():
     security.ALLOWED_HOSTS.update({f"127.0.0.1:{port}", f"localhost:{port}"})
     db.init()
     mon.start()
+    print(f"NetPulse {__version__} is running at http://127.0.0.1:{port}/")
+    print("Your browser opens automatically. Close this window to stop NetPulse.")
+    print("Nothing leaves your PC except connectivity checks, latency tests and the speed test you start.")
     threading.Timer(1.0, lambda: webbrowser.open(f"http://127.0.0.1:{port}/")).start()
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 

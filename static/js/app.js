@@ -75,9 +75,16 @@ async function tickDevices() {
       } else left.append(el("span", (online ? "● " : "○ "), online ? "ok" : "note"), el("span", x.custom_name || x.router_name || x.name || "Unknown device", "nm"));
       const priv = /^.[26ae]/i.test(x.mac);
       left.append(el("small", `  ${x.ip}${x.link ? " · " + x.link : ""}${x.band ? " · " + x.band : ""}`));
-      if (x.rssi != null) {  // Wi-Fi signal: quality word + colour first, the raw number second
-        const q = x.rssi >= -55 ? ["Excellent", "ok"] : x.rssi >= -67 ? ["Good", "ok"] : x.rssi >= -75 ? ["Fair", "warn"] : ["Weak", "bad"];
-        const sg = el("small", ` · ${q[0]} signal (${x.rssi} dBm${x.tx != null ? `, link ${x.tx}↓ ${x.rx || 0}↑ Mbps` : ""})`, "sig " + q[1]); sg.title = "Signal strength as the router sees this device. Closer to 0 dBm is stronger. Link speed: ↓ is what the router sends to the device (its download), ↑ is what it sends back."; left.append(sg);
+      if (x.rssi != null) {  // Wi-Fi signal as phone-style bars; colour fades green -> yellow -> red with strength
+        const rssi = Number(x.rssi);  // arrives as text
+        const q = rssi >= -55 ? ["Excellent", 4] : rssi >= -67 ? ["Good", 3] : rssi >= -75 ? ["Fair", 2] : ["Weak", 1];
+        const col = `hsl(${Math.round(Math.max(0, Math.min(1, (rssi + 85) / 45)) * 125)} 90% 55%)`;   // -85 dBm = red (0) ... -40 dBm = green (125)
+        const line = el("small", null, "sigline"), bars = el("span", null, "sigbars"); bars.style.setProperty("--c", col); bars.setAttribute("role", "img");
+        bars.setAttribute("aria-label", `Signal ${q[0]}, ${rssi} dBm`);
+        for (let n = 1; n <= 4; n++) bars.append(el("i", null, n <= q[1] ? "on" : ""));
+        const txt = el("span", `${q[0]} (${rssi} dBm${x.tx != null ? `, link ${x.tx}↓ ${x.rx || 0}↑ Mbps` : ""})`); txt.style.color = col;
+        line.append(bars, txt); line.title = "Signal strength as the router sees this device. Closer to 0 dBm is stronger. Link speed: ↓ is what the router sends to the device (its download), ↑ what it sends back.";
+        left.append(line);
       }
       left.append(el("small", `MAC ${x.mac.toUpperCase().replaceAll("-", ":")}${priv ? " (private Wi-Fi address)" : ""}`, "kind nm mono"));
       const detail = [x.kind && x.kind !== "Unknown" ? x.kind : null, x.vendor, x.model].filter(Boolean).join(" · ");
@@ -212,7 +219,7 @@ async function tickMap() {
 async function tickProt() {
   const p = await j("/api/protection"); if (!p.at) return;
   const row = (label, val, good) => { const li = el("li"); li.append(el("span", label)); li.append(el("span", val, good == null ? "note" : good ? "ok" : "bad")); return li; };
-  const rows = p.antivirus.length ? p.antivirus.map(a => row("Antivirus", a.on ? (a.up_to_date ? "On, up to date" : "On, out of date") : "OFF", a.on && a.up_to_date))
+  const rows = p.antivirus === null ? [row("Antivirus", "Can't read right now", null)] : p.antivirus.length ? p.antivirus.map(a => row("Antivirus", a.on ? (a.up_to_date ? "On, up to date" : "On, out of date") : "OFF", a.on && a.up_to_date))
     : [row("Antivirus", "None found", false)];
   const off = p.firewall && Object.entries(p.firewall).filter(([, v]) => !v).map(([k]) => k);
   rows.push(row("Firewall", !p.firewall ? "Can't read" : off.length ? "Off: " + off.join(", ") : "On", !p.firewall ? null : !off.length));
