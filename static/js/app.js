@@ -62,41 +62,79 @@ async function tickDevices() {
     const known = d.filter(x => x.trusted === 1), cnt = { all: d.length, known: known.length, unknown: d.length - known.length };
     document.querySelectorAll("#dfilter .cb").forEach(b => { b.classList.toggle("on", b.dataset.f === devFilter); b.textContent = `${b.dataset.f[0].toUpperCase()}${b.dataset.f.slice(1)} (${cnt[b.dataset.f]})`; });
     const shown = d.filter(x => devFilter === "all" || (devFilter === "known") === (x.trusted === 1));
-    fill($("devices"), shown.map(x => {
-      const li = el("li", null, x.trusted === -1 ? "v-bad" : x.trusted === 0 ? "v-unk" : ""), left = el("span"), online = now - x.last_seen < 150;
-      left.style.display = "block";
-      if (editMode || editMac === x.mac) {
-        const i = el("input", null, "rn"); i.value = x.custom_name || ""; i.placeholder = x.router_name || x.name || "Unknown"; i.maxLength = 40;
-        const done = () => { editMac = null; setTimeout(tickDevices, 0); };
-        i.onchange = async () => { await j(`/api/devices/${x.mac}/rename`, { name: i.value }); done(); };
-        i.onkeydown = e => { if (e.key === "Escape") { i.value = x.custom_name || ""; i.blur(); done(); } else if (e.key === "Enter") i.blur(); };
-        i.onblur = () => setTimeout(() => { if (editMac === x.mac) done(); }, 200);
-        left.append(i); if (editMac === x.mac) setTimeout(() => i.focus(), 0);
-      } else left.append(el("span", (online ? "● " : "○ "), online ? "ok" : "note"), el("span", x.custom_name || x.router_name || x.name || "Unknown device", "nm"));
-      const priv = /^.[26ae]/i.test(x.mac);
-      left.append(el("small", `  ${x.ip}${x.link ? " · " + x.link : ""}${x.band ? " · " + x.band : ""}`));
-      if (x.rssi != null) {  // Wi-Fi signal as phone-style bars; colour fades green -> yellow -> red with strength
-        const rssi = Number(x.rssi);  // arrives as text
-        const q = rssi >= -55 ? ["Excellent", 4] : rssi >= -67 ? ["Good", 3] : rssi >= -75 ? ["Fair", 2] : ["Weak", 1];
-        const col = `hsl(${Math.round(Math.max(0, Math.min(1, (rssi + 85) / 45)) * 125)} 90% 55%)`;   // -85 dBm = red (0) ... -40 dBm = green (125)
-        const line = el("small", null, "sigline"), bars = el("span", null, "sigbars"); bars.style.setProperty("--c", col); bars.setAttribute("role", "img");
-        bars.setAttribute("aria-label", `Signal ${q[0]}, ${rssi} dBm`);
-        for (let n = 1; n <= 4; n++) bars.append(el("i", null, n <= q[1] ? "on" : ""));
-        const txt = el("span", `${q[0]} (${rssi} dBm${x.tx != null ? `, link ${x.tx}↓ ${x.rx || 0}↑ Mbps` : ""})`); txt.style.color = col;
-        line.append(bars, txt); line.title = "Signal strength as the router sees this device. Closer to 0 dBm is stronger. Link speed: ↓ is what the router sends to the device (its download), ↑ what it sends back.";
-        left.append(line);
-      }
-      left.append(el("small", `MAC ${x.mac.toUpperCase().replaceAll("-", ":")}${priv ? " (private Wi-Fi address)" : ""}`, "kind nm mono"));
-      const detail = [x.kind && x.kind !== "Unknown" ? x.kind : null, x.vendor, x.model].filter(Boolean).join(" · ");
-      left.append(el("span", (detail || "Type unknown (device doesn't announce itself)") + (blockedSet.has(x.mac) ? " · Blocked on your router" : ""), "kind nm"));
-      const act = el("span", null, "acts"), set = v => async () => { await j(`/api/devices/${x.mac}/verdict`, { verdict: v }); tickDevices(); };
-      const btn = (label, v, cls) => { const t = el("button", label, "cb " + cls + (x.trusted === (v === "mine" ? 1 : -1) ? " on" : "")); t.type = "button"; t.onclick = set(x.trusted === (v === "mine" ? 1 : -1) ? "unreviewed" : v); return t; };
-      const rn = el("button", "Rename", "cb"); rn.type = "button"; rn.onclick = () => { editMac = x.mac; tickDevices(); };
-      act.append(btn("Mine", "mine", "t"), btn("Not mine", "not_mine", "x"), rn);
-      if (!x.role) { const isB = blockedSet.has(x.mac), h = el("button", isB ? "Unblock…" : "Block…", isB ? "cb t" : "cb x"); h.type = "button"; h.onclick = () => openBlock(x); act.append(h); } else { const ph = el("button", "Block…", "cb x ph"); ph.disabled = true; ph.tabIndex = -1; ph.setAttribute("aria-hidden", "true"); act.append(ph); } // keeps button columns aligned on the router and this PC
-      li.append(left, act); return li;
-    }));
+    fill($("devices"), shown.map(x => deviceCard(x, now)));
   } catch { }
+}
+
+// ---- device card (approved design): icon tile, name + tags, signal bars, MAC with copy, Mine/Not mine switch, more-actions menu ----
+let menuMac = null, copiedMac = null;
+const ICONS = { phone: "M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2", laptop: "M5 6h14v9H5zM3 18h18", tv: "M4 6h16v10H4zM9 20h6M12 16v4",
+  speaker: "M8 3h8v18H8zM12 7v.01M12 15a2 2 0 100 .01", camera: "M3 8h12v8H3zM15 11l6-3v8l-6-3", printer: "M7 8V4h10v4M5 8h14v8h-3v4H8v-4H5zM8 13h8",
+  router: "M4 15h16v4H4zM8 15V9M16 15V9M7 6a7 7 0 0110 0", unknown: "M9 9a3 3 0 116 0c0 2-3 2.5-3 4.5M12 17.5v.01" };
+const iconFor = x => /router/i.test(x.kind || "") || x.role === "router" ? "router" : /phone|tablet/i.test(x.kind || "") ? "phone" : /computer|laptop|pc/i.test(x.kind || "") ? "laptop"
+  : /tv|stream/i.test(x.kind || "") ? "tv" : /speaker/i.test(x.kind || "") ? "speaker" : /camera/i.test(x.kind || "") ? "camera" : /printer/i.test(x.kind || "") ? "printer" : "unknown";
+function icon(path) {
+  const NSV = "http://www.w3.org/2000/svg", sv = document.createElementNS(NSV, "svg"), p = document.createElementNS(NSV, "path");
+  sv.setAttribute("viewBox", "0 0 24 24"); sv.setAttribute("width", 22); sv.setAttribute("height", 22); sv.setAttribute("fill", "none"); sv.setAttribute("stroke", "currentColor");
+  sv.setAttribute("stroke-width", 1.7); sv.setAttribute("stroke-linecap", "round"); sv.setAttribute("stroke-linejoin", "round"); sv.setAttribute("aria-hidden", "true");
+  p.setAttribute("d", path); sv.append(p); return sv;
+}
+document.addEventListener("click", e => { if (menuMac && !e.target.closest(".dmenu,.kebab")) { menuMac = null; tickDevices(); } });
+
+function deviceCard(x, now) {
+  const online = now - x.last_seen < 150, bad = x.trusted === -1, mine = x.trusted === 1, isB = blockedSet.has(x.mac), special = !!x.role;
+  const li = el("li", null, "dcard " + (bad ? "v-bad" : x.trusted === 0 ? "v-unk" : "") + (online ? "" : " off"));
+  const tile = el("div", null, "dtile"); tile.append(icon(ICONS[iconFor(x)]), el("span", null, "ddot"));
+
+  const info = el("div", null, "dinfo"), l1 = el("div", null, "dl1"), name = x.custom_name || x.router_name || x.name || "Unknown device";
+  if (editMode || editMac === x.mac) {
+    const i = el("input", null, "rn"), save = el("button", "Save", "cb t on"); i.value = x.custom_name || ""; i.placeholder = x.router_name || x.name || "Unknown"; i.maxLength = 40; i.setAttribute("aria-label", "Device name"); save.type = "button";
+    const done = () => { editMac = null; setTimeout(tickDevices, 0); };
+    const commit = async () => { await j(`/api/devices/${x.mac}/rename`, { name: i.value }); done(); };
+    i.onkeydown = e => { if (e.key === "Escape") done(); else if (e.key === "Enter") commit(); };
+    save.onclick = commit; l1.append(i, save); if (editMac === x.mac) setTimeout(() => i.focus(), 0);
+  } else l1.append(el("span", name, "dname nm"));
+  if (bad) l1.append(el("span", "Not mine", "pill bad")); else if (x.trusted === 0 && !special) l1.append(el("span", "To review", "pill warn"));
+  if (isB) l1.append(el("span", "Blocked on router", "pill bad"));
+  if (x.role === "this_pc") l1.append(el("span", "This PC", "pill me"));
+  info.append(l1);
+  info.append(el("div", `${x.ip}${x.link ? " · " + x.link : ""}${x.band ? " " + x.band : ""}${online ? "" : " · last seen " + ago(now - x.last_seen) + " ago"}`, "dl2"));
+
+  if (x.rssi != null && online) {  // phone-style bars; colour fades green -> yellow -> red with strength
+    const rssi = Number(x.rssi), q = rssi >= -55 ? ["Excellent", 4] : rssi >= -67 ? ["Good", 3] : rssi >= -75 ? ["Fair", 2] : ["Weak", 1];
+    const col = `hsl(${Math.round(Math.max(0, Math.min(1, (rssi + 85) / 45)) * 125)} 90% 55%)`;   // -85 dBm = red ... -40 dBm = green
+    const line = el("div", null, "sigline"), bars = el("span", null, "sigbars"); bars.style.setProperty("--c", col); bars.setAttribute("role", "img"); bars.setAttribute("aria-label", `Signal ${q[0]}, ${rssi} dBm`);
+    for (let n = 1; n <= 4; n++) bars.append(el("i", null, n <= q[1] ? "on" : ""));
+    const t = el("span", `${q[0]} · ${rssi} dBm`); t.style.cssText = `color:${col};font-weight:600`;
+    line.append(bars, t); if (x.tx != null) line.append(el("span", `${x.tx}↓ ${x.rx || 0}↑ Mbps`, "dl2"));
+    line.title = "Signal strength as the router sees this device. Closer to 0 dBm is stronger. Link speed: ↓ is what the router sends to the device (its download), ↑ what it sends back.";
+    info.append(line);
+  }
+  const mac = el("div", null, "dmac"), mt = x.mac.toUpperCase().replaceAll("-", ":"), cp = el("button", copiedMac === x.mac ? "Copied" : "Copy", "copy" + (copiedMac === x.mac ? " done" : ""));
+  const priv = /^.[26ae]/i.test(x.mac), mtxt = el("span", `MAC ${mt}${priv ? " · private" : ""}`, "nm mono");
+  if (priv) mtxt.title = "Private Wi-Fi address: this phone or laptop made up this address for your network, so its maker can't be told from it.";
+  mac.append(mtxt); cp.type = "button"; cp.setAttribute("aria-label", "Copy MAC address");
+  cp.onclick = async () => { try { await navigator.clipboard.writeText(mt); } catch { /* not allowed: ignore */ } copiedMac = x.mac; tickDevices(); setTimeout(() => { copiedMac = null; tickDevices(); }, 1400); };
+  mac.append(cp); info.append(mac);
+  const kind = [x.kind && x.kind !== "Unknown" ? x.kind : null, x.vendor, x.model].filter(Boolean).join(" · ");
+  info.append(el("div", kind || "Type unknown (device doesn't announce itself)", "dl2 dkind nm"));
+
+  const act = el("div", null, "dact"), post = v => async () => { await j(`/api/devices/${x.mac}/verdict`, { verdict: v }); tickDevices(); };
+  if (!special) {
+    const seg = el("div", null, "seg2"), m = el("button", "Mine", "m" + (mine ? " on" : "")), n = el("button", "Not mine", "n" + (bad ? " on" : ""));
+    seg.setAttribute("role", "group"); seg.setAttribute("aria-label", "Is this your device?"); m.type = n.type = "button";
+    m.onclick = post(mine ? "unreviewed" : "mine"); n.onclick = post(bad ? "unreviewed" : "not_mine"); seg.append(m, n); act.append(seg);
+  }
+  const kb = el("button", "⋯", "kebab"); kb.type = "button"; kb.setAttribute("aria-label", "More actions"); kb.setAttribute("aria-haspopup", "menu");
+  kb.onclick = () => { menuMac = menuMac === x.mac ? null : x.mac; tickDevices(); }; act.append(kb);
+  li.append(tile, info, act);
+  if (menuMac === x.mac) {
+    const menu = el("div", null, "dmenu"), rn = el("button", "Rename", null); menu.setAttribute("role", "menu"); rn.type = "button"; rn.setAttribute("role", "menuitem");
+    rn.onclick = () => { menuMac = null; editMac = x.mac; tickDevices(); }; menu.append(rn);
+    if (!special) { const b = el("button", isB ? "Unblock this device…" : "Block this device…", isB ? "ok" : "bad"); b.type = "button"; b.setAttribute("role", "menuitem"); b.onclick = () => { menuMac = null; tickDevices(); openBlock(x); }; menu.append(b); }
+    li.append(menu);
+  }
+  return li;
 }
 
 function renderSuggestions(d) {

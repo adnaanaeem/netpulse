@@ -25,6 +25,7 @@ DEVICES = [  # name, ip, link, band, rssi, tx, rx, kind, vendor, verdict(1 mine,
     ("Hallway camera", "192.168.1.30", "Wi-Fi", "2.4 GHz", -79, 43, 20, "Camera", "Hikvision", 1, None, 1),
     ("Office printer", "192.168.1.40", "Cable", None, None, None, None, "Printer", "Brother Industries", 1, None, 1),
     ("Home router", "192.168.1.1", "Cable", None, None, None, None, "Router", "ZTE", 1, "router", 1),
+    ("Galaxy Tab", "192.168.1.9", "Wi-Fi", "5 GHz", None, None, None, "Phone / tablet", "Samsung Electronics", 0, None, 0),
     ("Unknown device", "192.168.1.77", "Wi-Fi", "2.4 GHz", -81, 24, 6, "Unknown", None, -1, None, 1),
 ]
 
@@ -38,7 +39,7 @@ def devices():
     for i, d in enumerate(DEVICES):
         name, ip, link, band, rssi, tx, rx, kind, vendor, verdict, role, on = d
         out.append({"mac": mac(i, kind == "Phone / tablet"), "ip": ip, "name": None, "custom_name": name, "router_name": None, "trusted": verdict,
-                    "first_seen": NOW - 86400 * 9, "last_seen": NOW - 5, "vendor": vendor, "kind": kind, "model": None, "link": link,
+                    "first_seen": NOW - 86400 * 9, "last_seen": NOW - (5 if on else 7200), "vendor": vendor, "kind": kind, "model": None, "link": link,
                     "rssi": None if rssi is None else str(rssi), "band": band, "tx": tx, "rx": rx, "snr": None, "role": role,
                     "suggest": ["You marked this device as not yours"] if verdict == -1 else []})
     return out

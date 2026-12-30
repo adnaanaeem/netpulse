@@ -173,3 +173,8 @@ User checks Phase 1 in browser (http://127.0.0.1:8765/), then start Phase 2. Ope
 - Icons: `tools/make_icons.py` generates app/installer icon (`assets/netpulse.ico`), `static/favicon.ico`, `favicon.svg`, `icon-180.png` from one design. Linked in `static/index.html`.
 - Screenshots: `docs/screenshots/*.png` come from `tools/demo_server.py` (made-up sample data, placeholder MACs 00:11:22:33:44:xx), captured with headless Chrome. Never put real device data in screenshots.
 - To release a new version: bump `__version__` in `netpulse/__init__.py` and `AppVersion` in the .iss, rebuild as above, `gh release create vX.Y.Z <installer> --notes-file ...`.
+
+## 24. Device card redesign applied (2026-12-30)
+- Design source: Claude artifact 'Devices panel'. `deviceCard()` in static/js/app.js builds each row: icon tile by device type (phone, laptop, TV, speaker, camera, printer, router) with online dot, name + pills (Not mine / To review / Blocked on router / This PC), IP + link + band (+ last seen when offline), phone-style signal bars graded green to red, MAC with Copy button (clipboard) and a tooltip for private addresses, type/vendor line, a Mine | Not mine switch, and a ... menu (Rename, Block/Unblock). Router and this PC have no switch and no Block. Offline cards are dimmed. Menu closes on an outside click. Under 470 px wide the actions wrap below.
+- Lesson: never reuse a CSS class name across features (`.bars` was used by both Programs and the signal icon and squashed Programs). Signal bar class is `.sigbars`.
+- README screenshots retaken from tools/demo_server.py (now includes an offline sample device). Release v0.1.0 still contains the OLD device rows; a v0.1.1 build is needed to ship this look.
